@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "accounts")
 data class AccountEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val providerName: String, // Gmail, Outlook, GMX, Web.de, iCloud, Custom
+    val providerName: String,
     val email: String,
     val serverName: String,
     val imapHost: String,
@@ -32,7 +32,9 @@ data class MessageEntity(
     val isStarred: Boolean = false,
     val isEncrypted: Boolean = false,
     val isSigned: Boolean = false,
-    val pgpStatus: String = "NONE" // NONE, VALID, INVALID, ENCRYPTED
+    val pgpStatus: String = "NONE",
+    val hasAttachments: Boolean = false,
+    val attachmentName: String? = null
 )
 
 @Entity(tableName = "pgp_keys")
@@ -44,4 +46,11 @@ data class PgpKeyEntity(
     val privateKey: String?,
     val isPrivate: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "templates")
+data class TemplateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val content: String
 )
