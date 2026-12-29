@@ -1,0 +1,6 @@
+{
+  "name": "Mailis",
+  "description": "100% Open Source, privacy-focused iOS-style Email client with PGP support and custom signatures",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

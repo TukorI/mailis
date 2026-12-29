@@ -1,0 +1,8 @@
+Mailis ist ein moderner, 100% quelloffener E-Mail-Client mit Fokus auf absolute Privatsphäre und Zero Tracking.
+
+Features:
+- Kompatibel mit allen bekannten E-Mail-Anbietern (Gmail, Outlook, GMX, Web.de, iCloud u.v.m.)
+- Vollständige OpenPGP-Verschlüsselung, Signierung & Schlüsselverwaltung
+- Eigene automatische E-Mail-Signaturen
+- Biometrischer App-Lock & Unified Inbox
+- iOS Cupertino Design & Dark Mode
