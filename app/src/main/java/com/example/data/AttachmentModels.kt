@@ -1,0 +1,86 @@
+package com.example.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class AttachmentItem(
+    val name: String,
+    val uriString: String,
+    val sizeBytes: Long = 0L,
+    val mimeType: String = "application/octet-stream"
+) {
+    fun formattedSize(): String {
+        if (sizeBytes <= 0L) return "Unbekannte Größe"
+        val kb = sizeBytes / 1024.0
+        if (kb < 1024.0) return String.format("%.1f KB", kb)
+        return String.format("%.1f MB", kb / 1024.0)
+    }
+
+    companion object {
+        fun encodeList(items: List<AttachmentItem>): String? {
+            if (items.isEmpty()) return null
+            val array = JSONArray()
+            items.forEach { item ->
+                array.put(
+                    JSONObject().apply {
+                        put("name", item.name)
+                        put("uri", item.uriString)
+                        put("size", item.sizeBytes)
+                        put("mime", item.mimeType)
+                    }
+                )
+            }
+            return array.toString()
+        }
+
+        fun decodeList(raw: String?): List<AttachmentItem> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return try {
+                val array = JSONArray(raw)
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        add(
+                            AttachmentItem(
+                                name = obj.optString("name", "Anhang"),
+                                uriString = obj.optString("uri", ""),
+                                sizeBytes = obj.optLong("size", 0L),
+                                mimeType = obj.optString("mime", "application/octet-stream")
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // Backward compatibility with legacy plain filename strings
+                listOf(AttachmentItem(name = raw, uriString = ""))
+            }
+        }
+
+        fun fromUri(context: Context, uri: Uri): AttachmentItem {
+            val resolver = context.contentResolver
+            var name = uri.lastPathSegment ?: "datei"
+            var size = 0L
+            runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (nameIdx >= 0 && !cursor.isNull(nameIdx)) name = cursor.getString(nameIdx)
+                            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) size = cursor.getLong(sizeIdx)
+                        }
+                    }
+            }
+            val mime = resolver.getType(uri) ?: "application/octet-stream"
+            return AttachmentItem(
+                name = name,
+                uriString = uri.toString(),
+                sizeBytes = size,
+                mimeType = mime
+            )
+        }
+    }
+}

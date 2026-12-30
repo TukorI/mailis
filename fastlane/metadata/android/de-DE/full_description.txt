@@ -1,8 +1,13 @@
-Mailis ist ein moderner, 100% quelloffener E-Mail-Client mit Fokus auf absolute Privatsphäre und Zero Tracking.
+Mailis ist ein zu 100 % quelloffener, datenschutzfreundlicher E-Mail-Client für Android im minimalistischen iOS/Cupertino-Design — komplett ohne Firebase, ohne Google Play Services, ohne Werbung und ohne Tracking.
 
-Features:
-- Kompatibel mit allen bekannten E-Mail-Anbietern (Gmail, Outlook, GMX, Web.de, iCloud u.v.m.)
-- Vollständige OpenPGP-Verschlüsselung, Signierung & Schlüsselverwaltung
-- Eigene automatische E-Mail-Signaturen
-- Biometrischer App-Lock & Unified Inbox
-- iOS Cupertino Design & Dark Mode
+Funktionen:
+- Echter TLS-IMAP- & SMTP-Abruf und -Versand (STARTTLS & implizites TLS) mit strikter SNI- und Zertifikatsprüfung
+- Microsoft / Outlook OAuth2-Anmeldung (PKCE) über den Systembrowser inkl. XOAUTH2 für IMAP & SMTP
+- Anbieter-Vorlagen für Outlook, Gmail, GMX, Web.de, iCloud sowie eigene IMAP/SMTP-Server
+- Abgeschottete HTML-Mail-Ansicht (JavaScript deaktiviert, strikte CSP, externe Bilder standardmäßig blockiert mit Ein-Klick-Freigabe)
+- Lokale AES-256-GCM-Verschlüsselung im Android Keystore für zwischengespeicherte Nachrichten, Zugangsdaten und Schlüssel
+- Mehrere Konten, Unified Inbox, Postfach-Seitenleiste und frei konfigurierbare Wischgesten
+- Markdown-Editor mit Live-Vorschau, E-Mail-Vorlagen, ein-/ausschaltbarer Signatur und Anhängen ohne Speicherberechtigungen (SAF & Photo Picker)
+- PGP-Schlüsselring mit Keyserver- & WKD-Suche sowie passwortverschlüsseltem .asc-Backup
+- Optionaler selbst gehosteter HTTPS-LibreTranslate-Server (standardmäßig ausgeblendet)
+- Helles & dunkles Design (Dark Mode)

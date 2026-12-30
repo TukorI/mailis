@@ -1,0 +1,1 @@
+Privacy-focused open-source iOS-style email client with IMAP, SMTP & OAuth2

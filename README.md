@@ -1,59 +1,64 @@
 # Mailis ✉️🔒
 
-> **100% Open Source, privacy-focused, iOS-style email client for Android with native PGP encryption, custom signatures, and zero tracking.**
+> **100% Open Source, privacy-focused, iOS-style email client for Android — real TLS IMAP & SMTP, Microsoft OAuth2 (PKCE), sandboxed HTML rendering, local AES-256-GCM encryption, and zero tracking.**
 
-[![F-Droid Ready](https://img.shields.io/badge/F-Droid-ready-blue.svg)](https://f-droid.org)
-[![IzzyOnDroid](https://img.shields.io/badge/IzzyOnDroid-supported-green.svg)](https://apt.izzysoft.de)
+[![F-Droid Ready](https://img.shields.io/badge/F-Droid-ready-blue.svg)](FDROID_PREPARATION.md)
+[![IzzyOnDroid](https://img.shields.io/badge/IzzyOnDroid-compatible-green.svg)](FDROID_PREPARATION.md)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Kotlin Compose](https://img.shields.io/badge/Jetpack-Compose-orange.svg)](https://developer.android.com/jetpack/compose)
 
 ---
 
+## 📸 Screenshots
+
+| Posteingang (Dark Mode) | HTML-Ansicht & Bildschutz | E-Mail verfassen | Konto- & Profilwechsel |
+| :---: | :---: | :---: | :---: |
+| ![Inbox](fastlane/metadata/android/de-DE/images/phoneScreenshots/1.png) | ![Detail](fastlane/metadata/android/de-DE/images/phoneScreenshots/2.png) | ![Compose](fastlane/metadata/android/de-DE/images/phoneScreenshots/3.png) | ![Accounts](fastlane/metadata/android/de-DE/images/phoneScreenshots/4.png) |
+
+---
+
 ## ✨ Features
 
-Mailis is built from the ground up to respect your privacy. It combines the sleek, minimalist aesthetics of iOS (Cupertino design) with powerful cryptographic security on Android.
+Mailis combines a clean iOS/Cupertino-inspired interface with strict local-first privacy on Android — **without Firebase, without Google Play Services, without ads, and without tracking**.
 
-1. **Universal Provider Support:** Works seamlessly with Gmail, Outlook, GMX, Web.de, iCloud, and custom IMAP/SMTP servers.
-2. **End-to-End PGP Support:** Full OpenPGP key ring management, key generation, encryption, decryption, signing, and QR code / `.asc` key import.
-3. **Custom Signatures:** Automatically append your personal HTML/text signature to every outgoing email.
-4. **Biometric App-Lock:** Secure your emails and keys with fingerprint or device biometric authentication.
-5. **Unified Inbox & Search:** Manage multiple accounts in one unified inbox with fast local full-text search.
-6. **AI Email Summaries:** Optional local/cloud AI summaries (powered by Gemini via Firebase AI Logic).
-7. **HTML View & Attachments:** Clean rendering of HTML emails and secure attachment handling.
-8. **100% Open Source & Zero Tracking:** No analytics, no telemetry, no ad networks. Your data belongs exclusively to you.
-9. **UnifiedPush Ready:** Prioritizes decentralized, battery-efficient push notification providers (like ntfy or NextPush) over Google Play Services.
-10. **Cupertino Aesthetic:** Smooth rounded cards, iOS segmented controls, and light/dark mode support.
-
----
-
-## 📱 Tech Stack
-
-- **Language:** Kotlin
-- **UI Framework:** Jetpack Compose & Material Design 3 (Cupertino inspired)
-- **Local Database:** Room Database & Flow reactive state management
-- **Cryptography:** OpenPGP simulation & security layers
-- **Architecture:** MVVM (Model-View-ViewModel) with Clean Architecture principles
+1. **Real TLS IMAP & SMTP Engine:** Direct TLS (993/465) and STARTTLS (587) connections with strict SNI, TLS certificate hostname verification, and private/loopback IP blocking.
+2. **Microsoft / Outlook OAuth2 (PKCE):** Pure-FLOSS OAuth 2.0 Authorization Code + PKCE (`S256`) login via system browser and `XOAUTH2` for both IMAP and SMTP.
+3. **Provider Presets:** Quick setup for Outlook, Gmail, GMX, Web.de, iCloud, and custom IMAP/SMTP servers.
+4. **Sandboxed HTML Mail Viewer:** Renders HTML emails inside a JavaScript-disabled WebView with strict Content Security Policy (CSP) and default blocking of external tracking images (one-tap *"Bilder laden"*).
+5. **Local Keystore Encryption:** Encrypts cached message bodies, OAuth tokens, passwords, and private keys locally using Android Keystore (`AES-256-GCM`). Cloud backup & device transfer are disabled (`allowBackup="false"`).
+6. **Multi-Account & Unified Inbox:** Fast profile/account switcher, iOS-style folder sidebar, and customizable left/right swipe gestures.
+7. **Markdown Composer & Templates:** Formatting toolbar, live preview, reusable templates, toggleable signature, and zero-permission attachments via Storage Access Framework (`OpenMultipleDocuments`) & Android Photo Picker (`PickMultipleVisualMedia`).
+8. **PGP Keyring & Encrypted Backups:** Manage PGP keys, fetch public keys via `keys.openpgp.org` or Web Key Directory (WKD), and export/import passphrase-encrypted `.asc` backups (`PBKDF2WithHmacSHA256` + `AES-256-GCM`).
+9. **Optional Self-Hosted Translation:** Hidden by default; optionally connect your own HTTPS LibreTranslate server in Settings without needing a paid API key.
 
 ---
 
-## 🚀 Building & Development
+## 📱 Tech Stack & 100% FLOSS Dependencies
 
-Clone the repository and build using Android Studio or Gradle:
+All active dependencies in `app/build.gradle.kts` are open source (Apache 2.0 / FLOSS) with `dependenciesInfo { includeInApk = false; includeInBundle = false }`:
+
+- **Language & Build:** Kotlin, Android Gradle Plugin, KSP
+- **UI Framework:** Jetpack Compose, Material Design 3, Navigation Compose
+- **Local Storage:** Room Database & DataStore Preferences
+- **Async & Networking:** Kotlin Coroutines, OkHttp, Java `SSLSocket`
+- **Local Storage Crypto:** Android Keystore `AES-256-GCM` (`CryptoStorage.kt`, `CredentialStore.kt`) and `PBKDF2WithHmacSHA256` + `AES-256-GCM` backups (`PgpBackupCrypto.kt`)
+- **OpenPGP Note:** `PgpUtils.kt` currently uses armored local demo blocks for in-app encryption/signing previews; full RFC 4880 support via **PGPainless** + **BouncyCastle** is planned.
+
+See [FDROID_PREPARATION.md](FDROID_PREPARATION.md) for the complete F-Droid & IzzyOnDroid submission guide.
+
+---
+
+## 🚀 Building & Testing
 
 ```bash
 git clone https://github.com/yourusername/mailis.git
 cd mailis
-./gradlew assembleDebug
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ```
-
----
-
-## 📦 F-Droid & IzzyOnDroid
-
-Mailis is fully prepared for FLOSS distribution on F-Droid and IzzyOnDroid. All dependencies are open-source and free of proprietary trackers.
 
 ---
 
 ## 📄 License
 
-Distributed under the **GPL-3.0 License**. See [LICENSE](LICENSE) for more information.
+Distributed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE) for details.

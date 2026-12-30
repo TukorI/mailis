@@ -1,1 +1,1 @@
-Sicherer, datenschutzfreundlicher E-Mail-Client im iOS-Stil mit PGP
+Datenschutzfreundlicher Open-Source E-Mail-Client im iOS-Stil

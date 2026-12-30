@@ -1,42 +1,103 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AllInbox
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Swipe
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AccountEntity
+import com.example.data.SwipeAction
 import com.example.ui.EmailViewModel
 import com.example.ui.theme.IOSBlue
 import com.example.ui.theme.IOSGreen
+import com.example.ui.theme.IOSOrange
+import com.example.ui.theme.IOSRed
 import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisSwitch
+import com.example.util.ImapConnectionState
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     account: AccountEntity,
     viewModel: EmailViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToTemplates: () -> Unit,
+    onNavigateToAddAccount: () -> Unit
 ) {
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val isBiometricLocked by viewModel.isBiometricLocked.collectAsState()
+    val scope = rememberCoroutineScope()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val imapState by viewModel.imapState.collectAsStateWithLifecycle()
+
+    var displayNameInput by remember(account.id, account.displayName) { mutableStateOf(account.displayName) }
+    var signatureInput by remember(account.id, account.signature) { mutableStateOf(account.signature) }
+    var accountFeedback by remember { mutableStateOf<String?>(null) }
+
+    var translatorInput by remember(settings.translatorEndpoint) { mutableStateOf(settings.translatorEndpoint) }
+    var translatorFeedback by remember { mutableStateOf<String?>(null) }
+    var translatorIsError by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Einstellungen & Push", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text("Einstellungen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Zurück", tint = IOSBlue)
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = IOSBlue)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -52,111 +113,403 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Push Notification Privacy Notice Card (UnifiedPush / Alternative Providers)
+            // Active Account, Display Name & Signature Toggle Card
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Notifications, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(24.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("Push-Benachrichtigungen & Datenschutz", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
-                    Text(
-                        text = "Mailis setzt primär auf datenschutzfreundliche und dezentrale Push-Dienste wie UnifiedPush (z.B. ntfy, NextPush, microG), um Sie völlig unabhängig von Google Play Services zu benachrichtigen.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Google FCM wird optional unterstützt, jedoch werden alternative, Open-Source-Push-Anbieter klar priorisiert, um jegliches Tracking zu verhindern.",
-                        fontSize = 12.sp,
-                        color = IOSSecondaryLabel
-                    )
-                }
-            }
-
-            // Security & Biometric Lock Card
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Fingerprint, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(24.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text("Biometrischer App-Lock", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("App per Fingerabdruck schützen", fontSize = 12.sp, color = IOSSecondaryLabel)
-                            }
+                        Icon(Icons.Default.Person, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text("Konto & Signatur", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("${account.providerName} • ${account.email}", fontSize = 12.sp, color = IOSSecondaryLabel)
                         }
-                        Switch(
-                            checked = isBiometricLocked,
-                            onCheckedChange = { viewModel.setBiometricLocked(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = IOSBlue)
-                        )
                     }
 
-                    Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    OutlinedTextField(
+                        value = displayNameInput,
+                        onValueChange = {
+                            displayNameInput = it
+                            accountFeedback = null
+                        },
+                        label = { Text("Anzeigename") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_display_name_input"),
+                        shape = RoundedCornerShape(10.dp)
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.DarkMode, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(24.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text("Dunkelmodus erzwingen", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("iOS Cupertino Dark Mode", fontSize = 12.sp, color = IOSSecondaryLabel)
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Signatur anhängen", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                            Text(
+                                text = if (account.signatureEnabled) "Aktiv (z. B. „Gesendet mit Mailis“)" else "Deaktiviert",
+                                fontSize = 12.sp,
+                                color = IOSSecondaryLabel
+                            )
                         }
-                        Switch(
-                            checked = isDarkMode,
-                            onCheckedChange = { viewModel.toggleDarkMode(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = IOSBlue)
+                        MailisSwitch(
+                            checked = account.signatureEnabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch { viewModel.setSignatureEnabled(account, enabled) }
+                            },
+                            modifier = Modifier.testTag("settings_signature_toggle")
                         )
+                    }
+
+                    if (account.signatureEnabled) {
+                        OutlinedTextField(
+                            value = signatureInput,
+                            onValueChange = {
+                                signatureInput = it
+                                accountFeedback = null
+                            },
+                            label = { Text("Signatur-Text") },
+                            maxLines = 3,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_signature_input"),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+
+                    if (accountFeedback != null) {
+                        Text(accountFeedback!!, fontSize = 12.sp, color = IOSGreen)
+                    }
+
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                viewModel.updateAccount(
+                                    account.copy(
+                                        displayName = displayNameInput.trim(),
+                                        signature = signatureInput
+                                    )
+                                )
+                                accountFeedback = "Änderungen gespeichert."
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .testTag("settings_account_save_button")
+                    ) {
+                        Text("Speichern", color = IOSBlue, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
 
-            // Open Source & Privacy Guarantee Card
+            // IMAP IDLE Connection Card
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Sync, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text("Echtzeit-Abruf (IMAP IDLE)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("${account.imapHost}:${account.imapPort}", fontSize = 12.sp, color = IOSSecondaryLabel)
+                            }
+                        }
+                        MailisSwitch(
+                            checked = settings.isImapIdleEnabled,
+                            onCheckedChange = { viewModel.toggleImapIdle(it, account) }
+                        )
+                    }
+                    val (statusColor, statusLabel) = when {
+                        !account.isAuthenticated ->
+                            IOSOrange to "Nicht verbunden — bitte zuerst im Konto anmelden"
+                        else -> when (val s = imapState) {
+                            is ImapConnectionState.IdleActive ->
+                                IOSGreen to "Verbunden (${if (s.supportsIdle) "IDLE aktiv" else "NOOP aktiv"})"
+                            is ImapConnectionState.Connecting ->
+                                IOSOrange to "Verbinde mit ${s.host}…"
+                            is ImapConnectionState.NotAuthenticated ->
+                                IOSOrange to "Nicht verbunden — Anmeldung erforderlich"
+                            is ImapConnectionState.Error ->
+                                IOSRed to s.message
+                            ImapConnectionState.Disconnected ->
+                                IOSSecondaryLabel to "Getrennt (bereit)"
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(statusLabel, fontSize = 12.sp, color = statusColor, modifier = Modifier.weight(1f))
+                        if (settings.isImapIdleEnabled && account.isAuthenticated) {
+                            IconButton(onClick = { viewModel.reconnectImapIdle(account) }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Neu verbinden", tint = IOSBlue)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // General & Appearance Card
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SettingsToggleRow(
+                        icon = Icons.Default.AllInbox,
+                        title = "Alle Postfächer zusammen",
+                        subtitle = "Unified Inbox für mehrere Konten",
+                        checked = settings.isUnifiedInbox,
+                        onCheckedChange = { viewModel.toggleUnifiedInbox(it) }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    SettingsToggleRow(
+                        icon = Icons.Default.DarkMode,
+                        title = "Dunkelmodus",
+                        subtitle = if (settings.isDarkMode) "Aktiv (Dunkles Design)" else "Aus (Helles Design)",
+                        checked = settings.isDarkMode,
+                        onCheckedChange = { viewModel.toggleDarkMode(it) }
+                    )
+                }
+            }
+
+            // Swipe Actions Customization Card
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Code, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Default.Swipe, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("100% Open Source & Kein Tracking", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Wischgesten", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
-                    Text(
-                        text = "Vollständig auditierbarer Code. Keine Werbung, keine Analytik und 100% lokale PGP-Verschlüsselung.",
-                        fontSize = 13.sp,
-                        color = IOSSecondaryLabel
-                    )
+                    Text("Nach links wischen", fontSize = 12.sp, color = IOSSecondaryLabel)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SwipeAction.entries.forEach { action ->
+                            FilterChip(
+                                selected = settings.swipeLeftAction == action,
+                                onClick = { viewModel.setSwipeLeftAction(action) },
+                                label = { Text(action.label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    Text("Nach rechts wischen", fontSize = 12.sp, color = IOSSecondaryLabel)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SwipeAction.entries.forEach { action ->
+                            FilterChip(
+                                selected = settings.swipeRightAction == action,
+                                onClick = { viewModel.setSwipeRightAction(action) },
+                                label = { Text(action.label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
                 }
             }
 
-            // Current Account details
+            // Quick Navigation (Templates & Add Account)
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onNavigateToTemplates)
+                            .padding(16.dp)
+                            .testTag("settings_templates_row"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Description, contentDescription = null, tint = IOSBlue)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("E-Mail-Vorlagen verwalten", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = IOSSecondaryLabel)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onNavigateToAddAccount)
+                            .padding(16.dp)
+                            .testTag("settings_add_account_row"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = IOSBlue)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Weiteres E-Mail-Konto hinzufügen", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = IOSSecondaryLabel)
+                    }
+                }
+            }
+
+            // LibreTranslate Self-Hosted Endpoint
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Aktives Konto", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Anbieter: ${account.providerName}", fontSize = 14.sp)
-                    Text("E-Mail: ${account.email}", fontSize = 14.sp, color = IOSSecondaryLabel)
-                    Text("Signatur: ${account.signature}", fontSize = 13.sp, color = IOSSecondaryLabel)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Translate, contentDescription = null, tint = IOSBlue)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Übersetzer-Server (LibreTranslate)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    Text(
+                        text = "Optional: Eigene selbst gehostete Instanz ohne API-Key. Leer lassen, um den Übersetzer auszublenden (der öffentliche Server libretranslate.com benötigt sonst einen bezahlten API-Key).",
+                        fontSize = 12.sp,
+                        color = IOSSecondaryLabel,
+                        lineHeight = 16.sp
+                    )
+                    OutlinedTextField(
+                        value = translatorInput,
+                        onValueChange = {
+                            translatorInput = it
+                            translatorFeedback = null
+                        },
+                        label = { Text("HTTPS Server-URL (optional)") },
+                        placeholder = { Text("z. B. https://translate.deinedomain.at/translate") },
+                        isError = translatorIsError,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    if (translatorFeedback != null) {
+                        Text(
+                            text = translatorFeedback!!,
+                            fontSize = 12.sp,
+                            color = if (translatorIsError) IOSRed else IOSGreen
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                viewModel.setTranslatorEndpoint(translatorInput)
+                                    .onSuccess {
+                                        translatorFeedback = if (translatorInput.isBlank()) {
+                                            "Übersetzer ausgeblendet."
+                                        } else {
+                                            "Server-URL sicher gespeichert."
+                                        }
+                                        translatorIsError = false
+                                    }
+                                    .onFailure { err ->
+                                        translatorFeedback = err.localizedMessage ?: "Ungültige HTTPS-URL."
+                                        translatorIsError = true
+                                    }
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .testTag("settings_translator_save_button")
+                    ) {
+                        Text("Speichern", color = IOSBlue)
+                    }
                 }
             }
+
+            // Remove Account Card
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDeleteAccountDialog = true }
+                        .padding(16.dp)
+                        .testTag("settings_delete_account_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = IOSRed)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("Konto aus Mailis entfernen", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IOSRed)
+                        Text("Löscht lokale Zugangsdaten & gespeicherte Kopien auf diesem Gerät", fontSize = 12.sp, color = IOSSecondaryLabel)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountDialog = false },
+            title = { Text("Konto entfernen?") },
+            text = {
+                Text("Das Konto ${account.email} sowie lokal zwischengespeicherte Nachrichten und Zugangsdaten werden von diesem Gerät entfernt. E-Mails auf dem Server bleiben unberührt.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        scope.launch {
+                            viewModel.deleteAccount(account.id)
+                            onBack()
+                        }
+                    }
+                ) {
+                    Text("Entfernen", color = IOSRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }) {
+                    Text("Abbrechen")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(icon, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Text(subtitle, fontSize = 12.sp, color = IOSSecondaryLabel)
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        MailisSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }

@@ -1,0 +1,5 @@
+- Erstveröffentlichung (v1.0)
+- Echter TLS-IMAP- & SMTP-Client inkl. Microsoft OAuth2 (PKCE + XOAUTH2)
+- Sichere HTML-Ansicht mit Datenschutz-Bildblockierung
+- Lokale AES-256-GCM-Verschlüsselung & PGP-Schlüsselring (WKD + Backup)
+- Kontowechsel, Unified Inbox, Wischgesten, Vorlagen & Dunkelmodus

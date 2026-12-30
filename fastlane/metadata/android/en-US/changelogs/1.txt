@@ -1,0 +1,5 @@
+- Initial open-source release (v1.0)
+- Real TLS IMAP & SMTP support (incl. Microsoft OAuth2 PKCE + XOAUTH2)
+- Sandboxed HTML email viewer with privacy image blocking
+- Local AES-256-GCM storage encryption and PGP keyring with WKD & encrypted backups
+- Multi-account switcher, Unified Inbox, custom swipe gestures, templates & Dark Mode
