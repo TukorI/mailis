@@ -6,6 +6,7 @@
 [![IzzyOnDroid](https://img.shields.io/badge/IzzyOnDroid-compatible-green.svg)](FDROID_PREPARATION.md)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Kotlin Compose](https://img.shields.io/badge/Jetpack-Compose-orange.svg)](https://developer.android.com/jetpack/compose)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-tukori-FFDD00?logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/tukori)
 
 ---
 
@@ -56,6 +57,14 @@ cd mailis
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
 ```
+
+---
+
+## ☕ Unterstützen / Support
+
+Mailis ist komplett kostenlos, werbefrei und 100 % Open Source. Wenn dir die App gefällt, kannst du die Weiterentwicklung freiwillig unterstützen:
+
+👉 **[Buy Me a Coffee – buymeacoffee.com/tukori](https://buymeacoffee.com/tukori)**
 
 ---
 

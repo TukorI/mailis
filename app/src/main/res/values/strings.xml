@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Mailis</string>
+    <string name="settings_support_title">Mailis unterstützen</string>
+    <string name="settings_support_subtitle">Freiwillige Spende über Buy Me a Coffee (öffnet im Browser)</string>
+    <string name="settings_support_open_desc">Unterstützungslink im Browser öffnen</string>
 </resources>
