@@ -47,9 +47,11 @@ class MailisCoreTest {
         val subject = RealImapClient.decodeMimeWords("=?UTF-8?Q?Hallo_?= =?UTF-8?Q?Welt?=")
         assertEquals("Hallo Welt", subject)
 
+        val longLegitUrl = "https://meet.example.org/join/secure-room-1234567890?passcode=abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqrstuvwxyz"
         val noisy = """
             Hallo Max!
             https://mailis.org/docs/guide
+            $longLegitUrl
             [https://crm.example.com/track/click/1234567890abcdef1234567890abcdef?utm_source=email]
             Zum Shop (https://shop.example.at/?utm_source=email&utm_medium=newsletter&utm_campaign=sale)
             ----------------------------------------
@@ -58,9 +60,18 @@ class MailisCoreTest {
         val cleaned = RealImapClient.cleanPlainText(noisy)
         assertTrue(cleaned.contains("Hallo Max!"))
         assertTrue(cleaned.contains("https://mailis.org/docs/guide"))
+        assertTrue(cleaned.contains(longLegitUrl))
         assertTrue(cleaned.contains("Alles Gute!"))
         assertFalse(cleaned.contains("utm_source"))
         assertFalse(cleaned.contains("----"))
+    }
+
+    @Test
+    fun `parseDate handles rfc2822 single-digit day double spaces and timezones accurately`() {
+        val standard = RealImapClient.parseDate("Wed, 2 Jan 2026 14:00:00 +0000")
+        val doubleSpace = RealImapClient.parseDate("Wed,  2 Jan 2026 14:00:00 +0000")
+        assertEquals(standard, doubleSpace)
+        assertTrue(standard > 1700000000000L)
     }
 
     @Test
@@ -271,6 +282,12 @@ class MailisCoreTest {
         assertEquals("Inbox • 2 accounts", enCtx.getString(R.string.inbox_folder_accounts, enCtx.getString(R.string.folder_inbox), 2))
         assertEquals("Anhänge (3)", deCtx.getString(R.string.detail_attachments_count, 3))
         assertEquals("Attachments (3)", enCtx.getString(R.string.detail_attachments_count, 3))
+        assertEquals("Favorit", deCtx.getString(R.string.detail_star))
+        assertEquals("Favorite", enCtx.getString(R.string.detail_star))
+        assertEquals("Als ungelesen markieren", deCtx.getString(R.string.detail_mark_unread))
+        assertEquals("Mark as unread", enCtx.getString(R.string.detail_mark_unread))
+        assertEquals("Entwurf speichern?", deCtx.getString(R.string.compose_discard_dialog_title))
+        assertEquals("Save draft?", enCtx.getString(R.string.compose_discard_dialog_title))
 
         com.example.data.ThemeMode.entries.forEach { mode ->
             assertTrue(deCtx.getString(mode.labelRes).isNotBlank())

@@ -14,6 +14,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -89,13 +90,17 @@ class MainActivity : ComponentActivity() {
 
                     NavHost(navController = navController, startDestination = startDestination) {
                         composable("setup") {
+                            val hasAccounts = accounts.isNotEmpty()
                             AccountSetupScreen(
                                 viewModel = viewModel,
                                 onAccountAdded = { accountId ->
                                     navController.navigate("inbox/$accountId") {
                                         popUpTo(0) { inclusive = true }
                                     }
-                                }
+                                },
+                                onBack = if (hasAccounts) {
+                                    { navController.popBackStack() }
+                                } else null
                             )
                         }
 
@@ -184,6 +189,9 @@ class MainActivity : ComponentActivity() {
                             val draftId = backStackEntry.arguments?.getLong("draftId") ?: -1L
                             val to = backStackEntry.arguments?.getString("to").orEmpty()
                             val subject = backStackEntry.arguments?.getString("subject").orEmpty()
+                            val initialReplyBody = remember(draftId, to, subject) {
+                                viewModel.consumePendingReplyBody().orEmpty()
+                            }
                             val account = accounts.find { it.id == accountId } ?: accounts.firstOrNull()
                             if (account != null) {
                                 ComposeScreen(
@@ -191,6 +199,7 @@ class MainActivity : ComponentActivity() {
                                     draftId = draftId,
                                     initialRecipient = to,
                                     initialSubject = subject,
+                                    initialBody = initialReplyBody,
                                     viewModel = viewModel,
                                     onBack = { navController.popBackStack() },
                                     onEmailSent = { navController.popBackStack() }
@@ -204,9 +213,10 @@ class MainActivity : ComponentActivity() {
                                 messageId = messageId,
                                 viewModel = viewModel,
                                 onBack = { navController.popBackStack() },
-                                onReply = { msgAccountId, recipient, subject ->
+                                onReply = { msgAccountId, recipient, subject, quotedBody ->
                                     val accId = accounts.find { it.id == msgAccountId }?.id
                                         ?: accounts.firstOrNull()?.id ?: 0L
+                                    viewModel.setPendingReplyBody(quotedBody)
                                     val encodedTo = Uri.encode(recipient)
                                     val encodedSubject = Uri.encode(subject)
                                     navController.navigate("compose/$accId?to=$encodedTo&subject=$encodedSubject")

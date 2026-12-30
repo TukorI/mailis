@@ -43,6 +43,8 @@
     <string name="inbox_new_email">New email</string>
     <string name="inbox_search_hint">Search…</string>
     <string name="inbox_clear_search">Clear search</string>
+    <string name="inbox_search_empty_title">No emails found for “%1$s”</string>
+    <string name="inbox_search_empty_subtitle">Try a different term or clear the search.</string>
     <string name="inbox_microsoft_sign_in_short">Microsoft sign-in</string>
     <string name="inbox_oauth_completing">Completing Microsoft sign-in…</string>
     <string name="inbox_new_messages">%1$d new email(s) fetched.</string>
@@ -133,9 +135,17 @@
     <string name="compose_error_empty_draft">Please add a recipient, subject, text, or attachment.</string>
     <string name="compose_error_draft_save">Could not save draft.</string>
     <string name="compose_error_send_failed">Could not send email via SMTP.</string>
+    <string name="compose_discard_dialog_title">Save draft?</string>
+    <string name="compose_discard_dialog_text">Do you want to save your message as a draft or discard it?</string>
+    <string name="compose_discard_dialog_discard">Discard</string>
+    <string name="compose_discard_dialog_save">Save draft</string>
+    <string name="compose_discard_dialog_keep_editing">Keep editing</string>
 
     <!-- Message detail -->
     <string name="detail_title">Email details</string>
+    <string name="detail_star">Favorite</string>
+    <string name="detail_mark_unread">Mark as unread</string>
+    <string name="detail_mark_read">Mark as read</string>
     <string name="detail_move_to_trash">Move to trash</string>
     <string name="detail_delete_forever">Delete permanently</string>
     <string name="detail_not_found">Message not found or deleted.</string>

@@ -2,10 +2,12 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.util.Patterns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,6 +99,7 @@ fun ComposeScreen(
     draftId: Long = -1L,
     initialRecipient: String = "",
     initialSubject: String = "",
+    initialBody: String = "",
     viewModel: EmailViewModel,
     onBack: () -> Unit,
     onEmailSent: () -> Unit
@@ -112,7 +115,9 @@ fun ComposeScreen(
 
     var recipient by remember(draftId, initialRecipient) { mutableStateOf(initialRecipient) }
     var subject by remember(draftId, initialSubject) { mutableStateOf(initialSubject) }
-    var bodyValue by remember(draftId) { mutableStateOf(TextFieldValue("")) }
+    var bodyValue by remember(draftId, initialBody) {
+        mutableStateOf(TextFieldValue(initialBody, selection = TextRange(0)))
+    }
     var requestReadReceipt by remember(draftId) { mutableStateOf(false) }
     var includeSignature by remember(activeAccount.id, activeAccount.signatureEnabled, draftId) {
         mutableStateOf(activeAccount.signatureEnabled)
@@ -174,6 +179,22 @@ fun ComposeScreen(
         }
     }
 
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val hasAnyContent = recipient.isNotBlank() || subject.isNotBlank() ||
+        bodyValue.text.isNotBlank() || attachments.isNotEmpty()
+
+    val handleBack = {
+        if (hasAnyContent && !isSending) {
+            showDiscardDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = true) {
+        handleBack()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -187,13 +208,11 @@ fun ComposeScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("compose_back_button")) {
+                    IconButton(onClick = handleBack, modifier = Modifier.testTag("compose_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_cancel), tint = MailisBlue)
                     }
                 },
                 actions = {
-                    val hasAnyContent = recipient.isNotBlank() || subject.isNotBlank() ||
-                        bodyValue.text.isNotBlank() || attachments.isNotEmpty()
                     IconButton(
                         onClick = {
                             if (!hasAnyContent) {
@@ -233,14 +252,18 @@ fun ComposeScreen(
                     }
                     IconButton(
                         onClick = {
-                            val parsedRecipients = recipient.split(",", ";")
+                            val rawRecipients = recipient.split(",", ";")
                                 .map { it.trim() }
                                 .filter { it.isNotEmpty() }
-                            if (parsedRecipients.isEmpty() || parsedRecipients.any { !Patterns.EMAIL_ADDRESS.matcher(it).matches() }) {
+                            val extractedRecipients = rawRecipients.map { raw ->
+                                val angle = Regex("<([^>]+)>").find(raw)?.groupValues?.getOrNull(1)
+                                (angle ?: raw).trim()
+                            }
+                            if (extractedRecipients.isEmpty() || extractedRecipients.any { !Patterns.EMAIL_ADDRESS.matcher(it).matches() }) {
                                 recipientError = context.getString(R.string.compose_error_invalid_recipient)
                                 return@IconButton
                             }
-                            val normalizedRecipient = parsedRecipients.joinToString(", ")
+                            val normalizedRecipient = extractedRecipients.joinToString(", ")
                             recipientError = null
                             sendError = null
                             isSending = true
@@ -318,6 +341,13 @@ fun ComposeScreen(
                     readOnly = true,
                     shape = RoundedCornerShape(12.dp)
                 )
+                if (allAccounts.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { showAccountMenu = true }
+                    )
+                }
                 if (allAccounts.size > 1) {
                     DropdownMenu(
                         expanded = showAccountMenu,
@@ -474,11 +504,9 @@ fun ComposeScreen(
 
             if (isPreviewMode) {
                 val previewMarkdown = remember(bodyValue.text, includeSignature, activeAccount.signature) {
-                    if (bodyValue.text.isNotBlank() && includeSignature && activeAccount.signature.isNotBlank()) {
-                        "${bodyValue.text}\n\n${activeAccount.signature}"
-                    } else {
-                        bodyValue.text
-                    }
+                    val sig = if (includeSignature && activeAccount.signature.isNotBlank()) activeAccount.signature else null
+                    val parts = listOfNotNull(bodyValue.text.ifBlank { null }, sig)
+                    if (parts.isEmpty()) "" else parts.joinToString("\n\n")
                 }
                 Card(
                     modifier = Modifier
@@ -592,7 +620,11 @@ fun ComposeScreen(
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                                     Text(tpl.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text(tpl.content.take(70) + "...", fontSize = 12.sp, color = MailisSecondaryLabel)
+                                    Text(
+                                        text = if (tpl.content.length > 70) tpl.content.take(70) + "…" else tpl.content,
+                                        fontSize = 12.sp,
+                                        color = MailisSecondaryLabel
+                                    )
                                 }
                             }
                         }
@@ -602,6 +634,58 @@ fun ComposeScreen(
             confirmButton = {
                 TextButton(onClick = { showTemplatesDialog = false }) {
                     Text(stringResource(R.string.common_close))
+                }
+            }
+        )
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text(stringResource(R.string.compose_discard_dialog_title)) },
+            text = { Text(stringResource(R.string.compose_discard_dialog_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        isSending = true
+                        scope.launch {
+                            val result = viewModel.sendMessage(
+                                account = activeAccount,
+                                recipient = recipient,
+                                subject = subject,
+                                body = bodyValue.text,
+                                attachments = attachments.toList(),
+                                requestReadReceipt = requestReadReceipt,
+                                includeSignature = includeSignature,
+                                asDraft = true,
+                                draftId = draftId
+                            )
+                            isSending = false
+                            result.onSuccess {
+                                onEmailSent()
+                            }.onFailure { err ->
+                                sendError = err.localizedMessage ?: context.getString(R.string.compose_error_draft_save)
+                            }
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.compose_discard_dialog_save), color = MailisBlue, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showDiscardDialog = false }) {
+                        Text(stringResource(R.string.compose_discard_dialog_keep_editing))
+                    }
+                    TextButton(
+                        onClick = {
+                            showDiscardDialog = false
+                            onBack()
+                        }
+                    ) {
+                        Text(stringResource(R.string.compose_discard_dialog_discard), color = MailisRed)
+                    }
                 }
             }
         )

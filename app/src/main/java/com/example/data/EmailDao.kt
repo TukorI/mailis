@@ -75,14 +75,14 @@ interface MessageDao {
 
     @Query(
         "SELECT folder, COUNT(*) AS count FROM messages " +
-            "WHERE accountId = :accountId AND (folder = 'DRAFTS' OR isRead = 0) " +
+            "WHERE accountId = :accountId AND (folder = 'DRAFTS' OR (folder = 'INBOX' AND isRead = 0)) " +
             "GROUP BY folder"
     )
     fun getFolderCounts(accountId: Long): Flow<List<FolderCount>>
 
     @Query(
         "SELECT folder, COUNT(*) AS count FROM messages " +
-            "WHERE folder = 'DRAFTS' OR isRead = 0 " +
+            "WHERE folder = 'DRAFTS' OR (folder = 'INBOX' AND isRead = 0) " +
             "GROUP BY folder"
     )
     fun getAllFolderCounts(): Flow<List<FolderCount>>

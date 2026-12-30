@@ -587,7 +587,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun ensureFullMessage(message: MessageEntity): MessageEntity {
         val uid = message.serverUid ?: return message
-        if (!message.bodyHtml.isNullOrBlank()) return message
+        if (message.body.isNotBlank() || !message.bodyHtml.isNullOrBlank()) return message
         if (message.folder == "DRAFTS" || message.folder == "SENT") return message
         val account = repository.accounts.first().find { it.id == message.accountId } ?: return message
         val auth = resolveAuthForAccount(account).getOrNull() ?: return message
@@ -712,7 +712,25 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (draftId > 0L) {
+                val draftMsg = repository.getMessageById(draftId)
                 repository.deleteMessage(draftId)
+                val serverUid = draftMsg?.serverUid
+                if (serverUid != null && serverUid > 0L) {
+                    val auth = authResult.getOrNull()
+                    if (auth != null) {
+                        runCatching {
+                            RealImapClient.moveOrDeleteMessage(
+                                rawHost = account.imapHost,
+                                port = account.imapPort,
+                                email = account.email,
+                                auth = auth,
+                                sourceLogicalFolder = "DRAFTS",
+                                uid = serverUid,
+                                targetLogicalFolder = null
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -896,6 +914,10 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun toggleReadStatus(message: MessageEntity) {
+        setReadStatusWithImapSync(message, !message.isRead)
+    }
+
     suspend fun confirmReadReceipt(message: MessageEntity, account: AccountEntity?): Result<Unit> {
         if (account == null) {
             return Result.failure(IllegalStateException(str(R.string.error_receipt_no_account)))
@@ -988,6 +1010,18 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun clearPendingSetup() {
         oauthSetupPrefs.edit().clear().apply()
+    }
+
+    private var pendingReplyBody: String? = null
+
+    fun setPendingReplyBody(body: String) {
+        pendingReplyBody = body
+    }
+
+    fun consumePendingReplyBody(): String? {
+        val b = pendingReplyBody
+        pendingReplyBody = null
+        return b
     }
 
     private fun extractAddress(raw: String): String {

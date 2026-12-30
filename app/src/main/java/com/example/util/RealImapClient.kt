@@ -639,8 +639,10 @@ object RealImapClient {
         }
     }
 
-    private fun parseDate(raw: String): Long {
-        val cleaned = raw.trim().replace(Regex("\\s+\\([^)]*\\)$"), "")
+    internal fun parseDate(raw: String): Long {
+        val cleaned = raw.trim()
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex("\\s+\\([^)]*\\)$"), "")
         for (pattern in DATE_FORMATS) {
             val parsed = runCatching {
                 SimpleDateFormat(pattern, Locale.US).parse(cleaned)?.time
@@ -849,7 +851,7 @@ object RealImapClient {
     }
 
     fun cleanPlainText(text: String): String {
-        val trackingUrl = """https?://(?:[^\]\s)>]*(?:utm_|mc_cid|mc_eid|fbclid|gclid|yclid|trk=|/track/|tracking)[^\]\s)>]*|[^\]\s)>]{140,})"""
+        val trackingUrl = """https?://[^\]\s)>]*(?:utm_|mc_cid|mc_eid|fbclid|gclid|yclid|trk=|/track/|tracking)[^\]\s)>]*"""
         return text
             .replace("\r\n", "\n")
             .replace(Regex("""\[$trackingUrl\]""", RegexOption.IGNORE_CASE), "")

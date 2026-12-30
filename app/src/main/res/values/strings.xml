@@ -43,6 +43,8 @@
     <string name="inbox_new_email">Neue E-Mail</string>
     <string name="inbox_search_hint">Suchen…</string>
     <string name="inbox_clear_search">Suche löschen</string>
+    <string name="inbox_search_empty_title">Keine E-Mails für „%1$s“ gefunden</string>
+    <string name="inbox_search_empty_subtitle">Versuche einen anderen Begriff oder lösche die Suche.</string>
     <string name="inbox_microsoft_sign_in_short">Microsoft-Konto</string>
     <string name="inbox_oauth_completing">Microsoft-Anmeldung wird abgeschlossen…</string>
     <string name="inbox_new_messages">%1$d neue E-Mail(s) abgerufen.</string>
@@ -133,9 +135,17 @@
     <string name="compose_error_empty_draft">Bitte Empfänger, Betreff, Text oder einen Anhang hinzufügen.</string>
     <string name="compose_error_draft_save">Entwurf konnte nicht gespeichert werden.</string>
     <string name="compose_error_send_failed">E-Mail konnte nicht über SMTP gesendet werden.</string>
+    <string name="compose_discard_dialog_title">Entwurf speichern?</string>
+    <string name="compose_discard_dialog_text">Möchtest du diese Nachricht als Entwurf speichern oder verwerfen?</string>
+    <string name="compose_discard_dialog_discard">Verwerfen</string>
+    <string name="compose_discard_dialog_save">Als Entwurf speichern</string>
+    <string name="compose_discard_dialog_keep_editing">Weiterschreiben</string>
 
     <!-- Detailansicht -->
     <string name="detail_title">E-Mail-Details</string>
+    <string name="detail_star">Favorit</string>
+    <string name="detail_mark_unread">Als ungelesen markieren</string>
+    <string name="detail_mark_read">Als gelesen markieren</string>
     <string name="detail_move_to_trash">In Papierkorb</string>
     <string name="detail_delete_forever">Endgültig löschen</string>
     <string name="detail_not_found">Nachricht nicht gefunden oder wurde gelöscht.</string>

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,8 +33,14 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.MarkAsUnread
 import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Translate
+import java.text.SimpleDateFormat
+import java.util.Date
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -79,6 +86,7 @@ import com.example.data.MessageEntity
 import com.example.ui.EmailViewModel
 import com.example.ui.theme.MailisBlue
 import com.example.ui.theme.MailisGreen
+import com.example.ui.theme.MailisOrange
 import com.example.ui.theme.MailisRed
 import com.example.ui.theme.MailisSecondaryLabel
 import com.example.util.MarkdownFormatter
@@ -96,7 +104,7 @@ fun MessageDetailScreen(
     messageId: Long,
     viewModel: EmailViewModel,
     onBack: () -> Unit,
-    onReply: (Long, String, String) -> Unit
+    onReply: (Long, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -123,7 +131,7 @@ fun MessageDetailScreen(
         val loaded = viewModel.getMessageById(messageId)
         message = loaded
         isLoading = false
-        if (loaded != null && loaded.bodyHtml.isNullOrBlank()) {
+        if (loaded != null && loaded.body.isBlank() && loaded.bodyHtml.isNullOrBlank()) {
             val upgraded = viewModel.ensureFullMessage(loaded)
             if (upgraded != loaded) {
                 message = upgraded
@@ -143,13 +151,49 @@ fun MessageDetailScreen(
                     }
                 },
                 actions = {
+                    val msg = currentMsg
+                    if (msg != null) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    viewModel.toggleStar(msg)
+                                    message = msg.copy(isStarred = !msg.isStarred)
+                                }
+                            },
+                            modifier = Modifier.testTag("detail_star_button")
+                        ) {
+                            Icon(
+                                imageVector = if (msg.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
+                                contentDescription = stringResource(R.string.detail_star),
+                                tint = if (msg.isStarred) MailisOrange else MailisSecondaryLabel
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    val nextRead = !msg.isRead
+                                    viewModel.toggleReadStatus(msg)
+                                    message = msg.copy(isRead = nextRead)
+                                }
+                            },
+                            modifier = Modifier.testTag("detail_unread_button")
+                        ) {
+                            Icon(
+                                imageVector = if (msg.isRead) Icons.Default.MarkAsUnread else Icons.Default.Mail,
+                                contentDescription = stringResource(
+                                    if (msg.isRead) R.string.detail_mark_unread else R.string.detail_mark_read
+                                ),
+                                tint = MailisBlue
+                            )
+                        }
+                    }
                     IconButton(
                         enabled = !isDeleting && currentMsg != null,
                         onClick = {
-                            val msg = currentMsg ?: return@IconButton
+                            val msgToDelete = currentMsg ?: return@IconButton
                             isDeleting = true
                             scope.launch {
-                                viewModel.trashOrDeleteMessage(msg)
+                                viewModel.trashOrDeleteMessage(msgToDelete)
                                 isDeleting = false
                                 onBack()
                             }
@@ -209,7 +253,7 @@ fun MessageDetailScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     Box(
                         modifier = Modifier
@@ -219,7 +263,7 @@ fun MessageDetailScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = currentMsg.senderName.take(1).uppercase(),
+                            text = currentMsg.senderName.ifBlank { currentMsg.senderEmail }.take(1).uppercase(),
                             fontWeight = FontWeight.Bold,
                             color = MailisBlue
                         )
@@ -229,13 +273,30 @@ fun MessageDetailScreen(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = currentMsg.senderName,
+                            text = currentMsg.senderName.ifBlank { currentMsg.senderEmail },
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        if (currentMsg.senderEmail.isNotBlank() && !currentMsg.senderName.equals(currentMsg.senderEmail, ignoreCase = true)) {
+                            Text(
+                                text = "<${currentMsg.senderEmail}>",
+                                fontSize = 12.sp,
+                                color = MailisSecondaryLabel
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.inbox_to_recipient, currentMsg.recipient),
+                            fontSize = 12.sp,
+                            color = MailisSecondaryLabel
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val formattedDate = remember(currentMsg.timestamp) {
+                            SimpleDateFormat("EEE, dd. MMM yyyy, HH:mm", Locale.getDefault()).format(Date(currentMsg.timestamp))
+                        }
+                        Text(
+                            text = formattedDate,
                             fontSize = 12.sp,
                             color = MailisSecondaryLabel
                         )
@@ -464,15 +525,17 @@ fun MessageDetailScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Text(
-                            text = annotatedBody,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            lineHeight = 22.sp
-                        )
+                        SelectionContainer {
+                            Text(
+                                text = annotatedBody,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 22.sp
+                            )
+                        }
                     }
                 }
 
@@ -551,7 +614,15 @@ fun MessageDetailScreen(
                             } else {
                                 "Re: ${currentMsg.subject}"
                             }
-                            onReply(currentMsg.accountId, replyTarget, replySubject)
+                            val dateStr = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+                                .format(Date(currentMsg.timestamp))
+                            val quoteHeader = "\n\n\n--- Ursprüngliche Nachricht ---\n" +
+                                "Von: ${currentMsg.senderName.ifBlank { currentMsg.senderEmail }} <${currentMsg.senderEmail}>\n" +
+                                "Datum: $dateStr\n" +
+                                "Betreff: ${currentMsg.subject}\n\n"
+                            val quoteBody = currentMsg.body.trim().lines().joinToString("\n") { line -> "> $line" }
+                            val fullQuote = quoteHeader + quoteBody
+                            onReply(currentMsg.accountId, replyTarget, replySubject, fullQuote)
                         },
                         modifier = Modifier
                             .fillMaxWidth()

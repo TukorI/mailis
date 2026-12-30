@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -210,6 +211,12 @@ fun InboxScreen(
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+    BackHandler(enabled = !drawerState.isOpen && searchQuery.isNotEmpty()) {
+        searchQuery = ""
+    }
     val isRefreshing = syncState is SyncState.Syncing
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -532,43 +539,70 @@ fun InboxScreen(
                                         modifier = Modifier.fillParentMaxSize(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Icon(
-                                                currentFolder.icon,
-                                                contentDescription = null,
-                                                tint = MailisSecondaryLabel,
-                                                modifier = Modifier.size(56.dp)
-                                            )
-                                            Spacer(modifier = Modifier.height(10.dp))
-                                            Text(
-                                                stringResource(R.string.inbox_empty_folder, currentFolderLabel),
-                                                color = MailisSecondaryLabel,
-                                                fontSize = 15.sp
-                                            )
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                if (pendingLoginAccount == null) {
-                                                    stringResource(R.string.inbox_pull_to_refresh)
-                                                } else {
-                                                    stringResource(R.string.inbox_pull_or_sign_in)
-                                                },
-                                                color = MailisSecondaryLabel,
-                                                fontSize = 12.sp
-                                            )
-                                            if (pendingLoginAccount != null) {
+                                        if (searchQuery.isNotBlank()) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.padding(24.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Search,
+                                                    contentDescription = null,
+                                                    tint = MailisSecondaryLabel,
+                                                    modifier = Modifier.size(56.dp)
+                                                )
                                                 Spacer(modifier = Modifier.height(10.dp))
-                                                TextButton(
-                                                    onClick = { triggerLogin(pendingLoginAccount) }
-                                                ) {
-                                                    Text(
-                                                        text = if (pendingLoginAccount.isMicrosoftOAuth()) {
-                                                            stringResource(R.string.inbox_sign_in_microsoft)
-                                                        } else {
-                                                            stringResource(R.string.inbox_sign_in_now)
-                                                        },
-                                                        color = MailisBlue,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
+                                                Text(
+                                                    stringResource(R.string.inbox_search_empty_title, searchQuery),
+                                                    color = MailisSecondaryLabel,
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    stringResource(R.string.inbox_search_empty_subtitle),
+                                                    color = MailisSecondaryLabel,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                        } else {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Icon(
+                                                    currentFolder.icon,
+                                                    contentDescription = null,
+                                                    tint = MailisSecondaryLabel,
+                                                    modifier = Modifier.size(56.dp)
+                                                )
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                                Text(
+                                                    stringResource(R.string.inbox_empty_folder, currentFolderLabel),
+                                                    color = MailisSecondaryLabel,
+                                                    fontSize = 15.sp
+                                                )
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    if (pendingLoginAccount == null) {
+                                                        stringResource(R.string.inbox_pull_to_refresh)
+                                                    } else {
+                                                        stringResource(R.string.inbox_pull_or_sign_in)
+                                                    },
+                                                    color = MailisSecondaryLabel,
+                                                    fontSize = 12.sp
+                                                )
+                                                if (pendingLoginAccount != null) {
+                                                    Spacer(modifier = Modifier.height(10.dp))
+                                                    TextButton(
+                                                        onClick = { triggerLogin(pendingLoginAccount) }
+                                                    ) {
+                                                        Text(
+                                                            text = if (pendingLoginAccount.isMicrosoftOAuth()) {
+                                                                stringResource(R.string.inbox_sign_in_microsoft)
+                                                            } else {
+                                                                stringResource(R.string.inbox_sign_in_now)
+                                                            },
+                                                            color = MailisBlue,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

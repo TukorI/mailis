@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.util.Patterns
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -70,7 +73,11 @@ private data class MailProviderPreset(
 )
 
 @Composable
-fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit) {
+fun AccountSetupScreen(
+    viewModel: EmailViewModel,
+    onAccountAdded: (Long) -> Unit,
+    onBack: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val oauthState by viewModel.oauthState.collectAsStateWithLifecycle()
@@ -179,6 +186,10 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
         }
     }
 
+    if (onBack != null) {
+        BackHandler(enabled = true) { onBack() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -188,7 +199,25 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
+        if (onBack != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("setup_back_button")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back),
+                        tint = MailisBlue
+                    )
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.height(16.dp))
+        }
 
         Icon(
             imageVector = Icons.Default.Mail,
