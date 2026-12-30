@@ -31,12 +31,17 @@ data class SmtpAttachment(
 /**
  * Pure Kotlin / Java SSLSocket SMTP client (100% FLOSS, zero proprietary SDKs).
  * Supports implicit TLS (port 465) and STARTTLS (port 587), AUTH XOAUTH2 (Microsoft/Outlook),
- * AUTH PLAIN, AUTH LOGIN, MIME multipart/alternative (text + HTML), and MIME attachments.
+ * AUTH PLAIN, AUTH LOGIN, multiple recipients, MIME multipart/alternative, and MIME attachments.
  */
 object RealSmtpClient {
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val SO_TIMEOUT_MS = 35_000
     private const val MAX_RESPONSE_LINES = 64
+    private const val MAX_LINE_CHARS = 16_384
+    private val STRICT_EMAIL_REGEX = Regex("^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$")
+
+    private fun tr(de: String, en: String): String =
+        if (Locale.getDefault().language.startsWith("de")) de else en
 
     suspend fun sendEmail(
         rawHost: String,
@@ -53,18 +58,24 @@ object RealSmtpClient {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val host = UrlValidator.validatePublicHost(rawHost).getOrThrow()
-            require(port in 1..65535) { "Ungültiger SMTP-Port: $port" }
+            require(port in 1..65535) { tr("Ungültiger SMTP-Port: $port", "Invalid SMTP port: $port") }
 
             val cleanFrom = sanitizeEmailAddress(fromEmail)
-            val cleanTo = sanitizeEmailAddress(toEmail)
+            val recipients = parseRecipients(toEmail)
             val cleanName = sanitizeHeaderValue(fromName)
-            val cleanSubject = sanitizeHeaderValue(subject).ifBlank { "(Kein Betreff)" }
-            require(cleanFrom.contains("@")) { "Ungültige Absender-Adresse." }
-            require(cleanTo.contains("@")) { "Ungültige Empfänger-Adresse." }
+            val cleanSubject = sanitizeHeaderValue(subject).ifBlank {
+                tr("(Kein Betreff)", "(No subject)")
+            }
+            require(isValidEmailAddress(cleanFrom)) { tr("Ungültige Absender-Adresse.", "Invalid sender address.") }
+            require(recipients.isNotEmpty() && recipients.all { isValidEmailAddress(it) }) {
+                tr("Ungültige Empfänger-Adresse.", "Invalid recipient address.")
+            }
 
             val safeAddr = InetAddress.getAllByName(host)
                 .firstOrNull { !UrlValidator.isPrivateOrReserved(it) }
-                ?: throw UnknownHostException("SMTP-Server-Adresse ist aus Sicherheitsgründen blockiert.")
+                ?: throw UnknownHostException(
+                    tr("SMTP-Server-Adresse ist aus Sicherheitsgründen blockiert.", "SMTP server address is blocked for security reasons.")
+                )
 
             var plainSocket: Socket? = null
             var tlsSocket: SSLSocket? = null
@@ -82,35 +93,46 @@ object RealSmtpClient {
                     tlsSocket = wrapWithVerifiedTls(plainSocket, host, port)
                     reader = BufferedReader(InputStreamReader(tlsSocket.inputStream, Charsets.UTF_8))
                     writer = BufferedWriter(OutputStreamWriter(tlsSocket.outputStream, Charsets.UTF_8))
-                    expectCode(readResponse(reader), 220, "SMTP-Begrüßung fehlgeschlagen")
+                    expectCode(readResponse(reader), 220, tr("SMTP-Begrüßung fehlgeschlagen", "SMTP greeting failed"))
                     val ehlo = sendCommand(writer, reader, "EHLO mailis.local")
-                    expectCode(ehlo, 250, "EHLO fehlgeschlagen")
+                    expectCode(ehlo, 250, tr("EHLO fehlgeschlagen", "EHLO failed"))
                 } else {
                     reader = BufferedReader(InputStreamReader(plainSocket.inputStream, Charsets.UTF_8))
                     writer = BufferedWriter(OutputStreamWriter(plainSocket.outputStream, Charsets.UTF_8))
-                    expectCode(readResponse(reader), 220, "SMTP-Begrüßung fehlgeschlagen")
+                    expectCode(readResponse(reader), 220, tr("SMTP-Begrüßung fehlgeschlagen", "SMTP greeting failed"))
                     val ehlo1 = sendCommand(writer, reader, "EHLO mailis.local")
-                    expectCode(ehlo1, 250, "EHLO fehlgeschlagen")
+                    expectCode(ehlo1, 250, tr("EHLO fehlgeschlagen", "EHLO failed"))
                     if (!ehlo1.text.contains("STARTTLS", ignoreCase = true)) {
-                        throw IllegalStateException("SMTP-Server unterstützt kein STARTTLS — unverschlüsselter Versand wird blockiert.")
+                        throw IllegalStateException(
+                            tr(
+                                "SMTP-Server unterstützt kein STARTTLS — unverschlüsselter Versand wird blockiert.",
+                                "SMTP server does not support STARTTLS — unencrypted sending is blocked."
+                            )
+                        )
                     }
-                    expectCode(sendCommand(writer, reader, "STARTTLS"), 220, "STARTTLS fehlgeschlagen")
+                    expectCode(sendCommand(writer, reader, "STARTTLS"), 220, tr("STARTTLS fehlgeschlagen", "STARTTLS failed"))
                     tlsSocket = wrapWithVerifiedTls(plainSocket, host, port)
                     reader = BufferedReader(InputStreamReader(tlsSocket.inputStream, Charsets.UTF_8))
                     writer = BufferedWriter(OutputStreamWriter(tlsSocket.outputStream, Charsets.UTF_8))
-                    expectCode(sendCommand(writer, reader, "EHLO mailis.local"), 250, "EHLO nach STARTTLS fehlgeschlagen")
+                    expectCode(
+                        sendCommand(writer, reader, "EHLO mailis.local"),
+                        250,
+                        tr("EHLO nach STARTTLS fehlgeschlagen", "EHLO after STARTTLS failed")
+                    )
                 }
 
                 authenticate(writer, reader, cleanFrom, auth)
 
-                expectCode(sendCommand(writer, reader, "MAIL FROM:<$cleanFrom>"), 250, "Absender abgelehnt")
-                expectCode(sendCommand(writer, reader, "RCPT TO:<$cleanTo>"), 250, 251, "Empfänger abgelehnt")
-                expectCode(sendCommand(writer, reader, "DATA"), 354, "DATA-Befehl abgelehnt")
+                expectCode(sendCommand(writer, reader, "MAIL FROM:<$cleanFrom>"), 250, tr("Absender abgelehnt", "Sender rejected"))
+                recipients.forEach { rcpt ->
+                    expectCode(sendCommand(writer, reader, "RCPT TO:<$rcpt>"), 250, 251, tr("Empfänger abgelehnt", "Recipient rejected"))
+                }
+                expectCode(sendCommand(writer, reader, "DATA"), 354, tr("DATA-Befehl abgelehnt", "DATA command rejected"))
 
                 val rfc5322 = buildRfc5322Message(
                     fromEmail = cleanFrom,
                     fromName = cleanName,
-                    toEmail = cleanTo,
+                    toEmail = recipients.joinToString(", "),
                     subject = cleanSubject,
                     body = body,
                     requestReadReceipt = requestReadReceipt,
@@ -121,7 +143,7 @@ object RealSmtpClient {
                 writer.write("\r\n.\r\n")
                 writer.flush()
 
-                expectCode(readResponse(reader), 250, "E-Mail wurde vom SMTP-Server abgelehnt")
+                expectCode(readResponse(reader), 250, tr("E-Mail wurde vom SMTP-Server abgelehnt", "Email was rejected by SMTP server"))
                 runCatching { sendCommand(writer, reader, "QUIT") }
                 Unit
             } finally {
@@ -130,6 +152,12 @@ object RealSmtpClient {
             }
         }
     }
+
+    internal fun parseRecipients(raw: String): List<String> =
+        raw.split(",", ";")
+            .map { sanitizeEmailAddress(it) }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
 
     private fun wrapWithVerifiedTls(plainSocket: Socket, host: String, port: Int): SSLSocket {
         val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
@@ -143,7 +171,9 @@ object RealSmtpClient {
         }
         val verifier = HttpsURLConnection.getDefaultHostnameVerifier()
         if (!verifier.verify(host, sslSocket.session)) {
-            throw SSLPeerUnverifiedException("TLS-Zertifikat passt nicht zum SMTP-Host $host.")
+            throw SSLPeerUnverifiedException(
+                tr("TLS-Zertifikat passt nicht zum SMTP-Host $host.", "TLS certificate does not match SMTP host $host.")
+            )
         }
         return sslSocket
     }
@@ -157,19 +187,21 @@ object RealSmtpClient {
         when (auth) {
             is ImapAuth.OAuth2 -> {
                 val cleanToken = auth.accessToken.replace("\r", "").replace("\n", "").replace("\u0000", "")
-                require(cleanToken.isNotEmpty()) { "Kein gültiges OAuth2-Token vorhanden." }
+                require(cleanToken.isNotEmpty()) { tr("Kein gültiges OAuth2-Token vorhanden.", "No valid OAuth2 token available.") }
                 val sasl = "user=$email\u0001auth=Bearer $cleanToken\u0001\u0001"
                 val encoded = Base64.encodeToString(sasl.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
                 val resp = sendCommand(writer, reader, "AUTH XOAUTH2 $encoded")
                 if (resp.code == 334) {
                     val errResp = sendCommand(writer, reader, "")
-                    throw IllegalStateException("SMTP-OAuth2-Anmeldung fehlgeschlagen (${errResp.code}): ${errResp.text.take(180)}")
+                    throw IllegalStateException(
+                        tr("SMTP-OAuth2-Anmeldung fehlgeschlagen (${errResp.code}): ${errResp.text.take(180)}", "SMTP OAuth2 sign-in failed (${errResp.code}): ${errResp.text.take(180)}")
+                    )
                 }
-                expectCode(resp, 235, "SMTP-OAuth2-Anmeldung abgelehnt")
+                expectCode(resp, 235, tr("SMTP-OAuth2-Anmeldung abgelehnt", "SMTP OAuth2 sign-in rejected"))
             }
             is ImapAuth.Password -> {
                 val cleanPw = auth.value.replace("\r", "").replace("\n", "").replace("\u0000", "")
-                require(cleanPw.isNotEmpty()) { "Kein Passwort gespeichert." }
+                require(cleanPw.isNotEmpty()) { tr("Kein Passwort gespeichert.", "No password stored.") }
                 val plainToken = Base64.encodeToString(
                     "\u0000$email\u0000$cleanPw".toByteArray(Charsets.UTF_8),
                     Base64.NO_WRAP
@@ -179,12 +211,14 @@ object RealSmtpClient {
 
                 val loginInit = sendCommand(writer, reader, "AUTH LOGIN")
                 if (loginInit.code != 334) {
-                    throw IllegalStateException("SMTP-Anmeldung abgelehnt: ${plainResp.text.take(160)}")
+                    throw IllegalStateException(
+                        tr("SMTP-Anmeldung abgelehnt: ${plainResp.text.take(160)}", "SMTP sign-in rejected: ${plainResp.text.take(160)}")
+                    )
                 }
                 val userB64 = Base64.encodeToString(email.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                expectCode(sendCommand(writer, reader, userB64), 334, "SMTP-Benutzername abgelehnt")
+                expectCode(sendCommand(writer, reader, userB64), 334, tr("SMTP-Benutzername abgelehnt", "SMTP username rejected"))
                 val pwB64 = Base64.encodeToString(cleanPw.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                expectCode(sendCommand(writer, reader, pwB64), 235, "SMTP-Passwort abgelehnt")
+                expectCode(sendCommand(writer, reader, pwB64), 235, tr("SMTP-Passwort abgelehnt", "SMTP password rejected"))
             }
         }
     }
@@ -209,13 +243,14 @@ object RealSmtpClient {
         } else {
             "<$fromEmail>"
         }
+        val toHeader = parseRecipients(toEmail).joinToString(", ") { "<$it>" }
 
         val normalizedPlain = dotStuff(body)
         val normalizedHtml = htmlBody?.takeIf { it.isNotBlank() }?.let { dotStuff(it) }
 
         return buildString {
             append("From: ").append(fromHeader).append("\r\n")
-            append("To: <").append(toEmail).append(">\r\n")
+            append("To: ").append(toHeader).append("\r\n")
             append("Subject: ").append(encodeMimeWord(subject)).append("\r\n")
             append("Date: ").append(dateFormat.format(Date())).append("\r\n")
             append("Message-ID: ").append(messageId).append("\r\n")
@@ -292,7 +327,6 @@ object RealSmtpClient {
             .replace("\r", "\n")
             .split("\n")
             .joinToString("\r\n") { line ->
-                // RFC 5321 Section 4.5.2 dot-stuffing
                 if (line.startsWith(".")) ".$line" else line
             }
 
@@ -312,15 +346,20 @@ object RealSmtpClient {
     private fun sanitizeHeaderValue(value: String): String =
         value.replace("\r", "").replace("\n", "").replace("\u0000", "").trim()
 
+    internal fun isValidEmailAddress(email: String): Boolean =
+        email.length in 3..254 && !email.contains("..") && STRICT_EMAIL_REGEX.matches(email)
+
     private fun sanitizeEmailAddress(value: String): String =
-        sanitizeHeaderValue(value).replace("<", "").replace(">", "")
+        sanitizeHeaderValue(value).filter { ch ->
+            !ch.isWhitespace() && ch.code >= 32 && ch.code != 127 && ch != '<' && ch != '>' && ch != '"'
+        }
 
     private fun sanitizeFilename(name: String): String =
         sanitizeHeaderValue(name)
             .replace("\"", "_")
             .replace("\\", "_")
             .replace("/", "_")
-            .ifBlank { "anhang.bin" }
+            .ifBlank { tr("anhang.bin", "attachment.bin") }
 
     private fun sanitizeMimeType(mime: String): String {
         val clean = sanitizeHeaderValue(mime).substringBefore(';').trim()
@@ -345,7 +384,7 @@ object RealSmtpClient {
         var code = -1
         var lines = 0
         while (lines < MAX_RESPONSE_LINES) {
-            val line = reader.readLine() ?: break
+            val line = readBoundedLine(reader) ?: break
             lines++
             if (sb.isNotEmpty()) sb.append('\n')
             sb.append(line)
@@ -357,6 +396,20 @@ object RealSmtpClient {
             }
         }
         return SmtpResponse(code, sb.toString())
+    }
+
+    private fun readBoundedLine(reader: BufferedReader): String? {
+        val sb = StringBuilder()
+        var sawChar = false
+        while (sb.length < MAX_LINE_CHARS) {
+            val c = reader.read()
+            if (c == -1) break
+            sawChar = true
+            if (c == '\n'.code) break
+            if (c != '\r'.code) sb.append(c.toChar())
+        }
+        if (!sawChar) return null
+        return sb.toString()
     }
 
     private fun expectCode(resp: SmtpResponse, expected: Int, errorPrefix: String) {

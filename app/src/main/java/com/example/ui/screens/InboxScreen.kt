@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Drafts
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
@@ -59,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -88,12 +88,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.AccountEntity
 import com.example.data.MessageEntity
 import com.example.data.SwipeAction
@@ -109,7 +112,7 @@ import kotlinx.coroutines.launch
 
 private data class FolderItem(
     val key: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector,
     val tint: Color
 )
@@ -133,14 +136,21 @@ fun InboxScreen(
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val oauthState by viewModel.oauthState.collectAsStateWithLifecycle()
     val allAccounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val hasMoreMessages by viewModel.hasMoreMessages.collectAsStateWithLifecycle()
+
+    LaunchedEffect(oauthState) {
+        if (oauthState is OAuthUiState.Completed) {
+            viewModel.clearOAuthState()
+        }
+    }
 
     val folders = remember {
         listOf(
-            FolderItem("INBOX", "Posteingang", Icons.Default.Inbox, MailisBlue),
-            FolderItem("SENT", "Gesendet", Icons.Default.Send, MailisGreen),
-            FolderItem("DRAFTS", "Entwürfe", Icons.Default.Drafts, MailisOrange),
-            FolderItem("ARCHIVE", "Archiv", Icons.Default.Archive, Color(0xFF5856D6)),
-            FolderItem("TRASH", "Papierkorb", Icons.Default.Delete, MailisRed)
+            FolderItem("INBOX", R.string.folder_inbox, Icons.Default.Inbox, MailisBlue),
+            FolderItem("SENT", R.string.folder_sent, Icons.Default.Send, MailisGreen),
+            FolderItem("DRAFTS", R.string.folder_drafts, Icons.Default.Drafts, MailisOrange),
+            FolderItem("ARCHIVE", R.string.folder_archive, Icons.Default.Archive, Color(0xFF5856D6)),
+            FolderItem("TRASH", R.string.folder_trash, Icons.Default.Delete, MailisRed)
         )
     }
     var selectedTab by remember(account.id) { mutableIntStateOf(0) }
@@ -163,6 +173,7 @@ fun InboxScreen(
     }
 
     val currentFolder = folders[selectedTab]
+    val currentFolderLabel = stringResource(currentFolder.labelRes)
     val messagesFlow = remember(account.id, currentFolder.key, settings.isUnifiedInbox) {
         viewModel.getMessagesForFolder(account.id, currentFolder.key, settings.isUnifiedInbox)
     }
@@ -183,9 +194,10 @@ fun InboxScreen(
         }
     }
 
-    val displayName = remember(account.displayName, account.email, settings.isUnifiedInbox, allAccounts.size) {
+    val allMailboxesLabel = stringResource(R.string.inbox_all_mailboxes)
+    val displayName = remember(account.displayName, account.email, settings.isUnifiedInbox, allAccounts.size, allMailboxesLabel) {
         if (settings.isUnifiedInbox && allAccounts.size > 1) {
-            "Alle Postfächer"
+            allMailboxesLabel
         } else {
             account.displayName.ifBlank {
                 account.email.substringBefore("@")
@@ -207,7 +219,7 @@ fun InboxScreen(
             MailboxSidebar(
                 displayName = displayName,
                 email = if (settings.isUnifiedInbox && allAccounts.size > 1) {
-                    "${allAccounts.size} Konten aktiv"
+                    stringResource(R.string.inbox_accounts_active, allAccounts.size)
                 } else {
                     account.email
                 },
@@ -217,7 +229,9 @@ fun InboxScreen(
                 folderCounts = folderCounts,
                 onSelectFolder = { index ->
                     selectedTab = index
+                    searchQuery = ""
                     viewModel.clearSyncState()
+                    viewModel.resetHasMoreHint()
                     closeDrawer()
                 },
                 onOpenTemplates = {
@@ -245,7 +259,7 @@ fun InboxScreen(
                                     onClick = { scope.launch { drawerState.open() } },
                                     modifier = Modifier.testTag("inbox_drawer_button")
                                 ) {
-                                    Icon(Icons.Default.Menu, contentDescription = "Postfächer öffnen", tint = MailisBlue)
+                                    Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.inbox_open_drawer), tint = MailisBlue)
                                 }
                             }
                         },
@@ -268,7 +282,7 @@ fun InboxScreen(
                                     )
                                     Icon(
                                         imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = "Profil & Konten öffnen",
+                                        contentDescription = stringResource(R.string.inbox_open_profile),
                                         tint = MailisSecondaryLabel,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -276,11 +290,11 @@ fun InboxScreen(
                                 Text(
                                     text = when {
                                         settings.isUnifiedInbox && allAccounts.size > 1 ->
-                                            "${currentFolder.label} • ${allAccounts.size} Konten"
+                                            stringResource(R.string.inbox_folder_accounts, currentFolderLabel, allAccounts.size)
                                         account.isAuthenticated ->
-                                            currentFolder.label
+                                            currentFolderLabel
                                         else ->
-                                            "${currentFolder.label} • Nicht angemeldet"
+                                            stringResource(R.string.inbox_folder_not_signed_in, currentFolderLabel)
                                     },
                                     fontSize = 12.sp,
                                     color = if (account.isAuthenticated || (settings.isUnifiedInbox && allAccounts.size > 1)) {
@@ -300,13 +314,13 @@ fun InboxScreen(
                                 enabled = !isRefreshing,
                                 modifier = Modifier.testTag("inbox_refresh_button")
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "E-Mails abrufen", tint = MailisBlue)
+                                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.inbox_refresh), tint = MailisBlue)
                             }
                             IconButton(
                                 onClick = onNavigateToSettings,
                                 modifier = Modifier.testTag("inbox_settings_button")
                             ) {
-                                Icon(Icons.Default.Settings, contentDescription = "Einstellungen", tint = MaterialTheme.colorScheme.onSurface)
+                                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.inbox_settings), tint = MaterialTheme.colorScheme.onSurface)
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -320,7 +334,7 @@ fun InboxScreen(
                         shape = CircleShape,
                         modifier = Modifier.testTag("inbox_compose_fab")
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Neue E-Mail")
+                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.inbox_new_email))
                     }
                 }
             ) { padding ->
@@ -333,7 +347,7 @@ fun InboxScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Suchen...") },
+                        placeholder = { Text(stringResource(R.string.inbox_search_hint)) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MailisSecondaryLabel) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
@@ -341,7 +355,7 @@ fun InboxScreen(
                                     onClick = { searchQuery = "" },
                                     modifier = Modifier.testTag("inbox_search_clear_button")
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Suche löschen", tint = MailisSecondaryLabel)
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.inbox_clear_search), tint = MailisSecondaryLabel)
                                 }
                             }
                         },
@@ -378,7 +392,11 @@ fun InboxScreen(
                                         modifier = Modifier.testTag("inbox_login_button")
                                     ) {
                                         Text(
-                                            text = if (targetAcc.isMicrosoftOAuth()) "Microsoft Login" else "Anmelden",
+                                            text = if (targetAcc.isMicrosoftOAuth()) {
+                                                stringResource(R.string.inbox_microsoft_sign_in_short)
+                                            } else {
+                                                stringResource(R.string.common_sign_in)
+                                            },
                                             color = MailisBlue,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -405,7 +423,7 @@ fun InboxScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(onClick = { viewModel.clearSyncState() }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Schließen", tint = MailisRed, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close), tint = MailisRed, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -424,13 +442,13 @@ fun InboxScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "${state.newMessages} neue E-Mail(s) abgerufen.",
+                                            text = stringResource(R.string.inbox_new_messages, state.newMessages),
                                             fontSize = 12.sp,
                                             color = MailisGreen,
                                             modifier = Modifier.weight(1f)
                                         )
                                         IconButton(onClick = { viewModel.clearSyncState() }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Schließen", tint = MailisGreen, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close), tint = MailisGreen, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -449,7 +467,7 @@ fun InboxScreen(
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "Microsoft-Anmeldung wird abgeschlossen…",
+                                    text = stringResource(R.string.inbox_oauth_completing),
                                     fontSize = 12.sp,
                                     color = MailisBlue,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -475,12 +493,22 @@ fun InboxScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(onClick = { viewModel.clearOAuthState() }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Schließen", tint = MailisRed, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close), tint = MailisRed, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
                         }
                         else -> Unit
+                    }
+
+                    val isUnifiedView = settings.isUnifiedInbox && allAccounts.size > 1
+                    val accountEmails = remember(allAccounts) { allAccounts.associate { it.id to it.email } }
+                    val pendingLoginAccount = remember(isUnifiedView, allAccounts, account) {
+                        if (isUnifiedView) {
+                            allAccounts.firstOrNull { !it.isAuthenticated }
+                        } else {
+                            account.takeIf { !it.isAuthenticated }
+                        }
                     }
 
                     PullToRefreshBox(
@@ -513,27 +541,31 @@ fun InboxScreen(
                                             )
                                             Spacer(modifier = Modifier.height(10.dp))
                                             Text(
-                                                "Keine Nachrichten in ${currentFolder.label}",
+                                                stringResource(R.string.inbox_empty_folder, currentFolderLabel),
                                                 color = MailisSecondaryLabel,
                                                 fontSize = 15.sp
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
-                                                if (account.isAuthenticated) {
-                                                    "Nach unten ziehen zum Aktualisieren"
+                                                if (pendingLoginAccount == null) {
+                                                    stringResource(R.string.inbox_pull_to_refresh)
                                                 } else {
-                                                    "Ziehe nach unten oder tippe auf Anmelden"
+                                                    stringResource(R.string.inbox_pull_or_sign_in)
                                                 },
                                                 color = MailisSecondaryLabel,
                                                 fontSize = 12.sp
                                             )
-                                            if (!account.isAuthenticated) {
+                                            if (pendingLoginAccount != null) {
                                                 Spacer(modifier = Modifier.height(10.dp))
                                                 TextButton(
-                                                    onClick = { triggerLogin(account) }
+                                                    onClick = { triggerLogin(pendingLoginAccount) }
                                                 ) {
                                                     Text(
-                                                        text = if (account.isMicrosoftOAuth()) "Mit Microsoft anmelden" else "Jetzt anmelden",
+                                                        text = if (pendingLoginAccount.isMicrosoftOAuth()) {
+                                                            stringResource(R.string.inbox_sign_in_microsoft)
+                                                        } else {
+                                                            stringResource(R.string.inbox_sign_in_now)
+                                                        },
                                                         color = MailisBlue,
                                                         fontWeight = FontWeight.SemiBold
                                                     )
@@ -546,6 +578,7 @@ fun InboxScreen(
                                 items(filteredMessages, key = { it.id }) { message ->
                                     SwipeableMessageItem(
                                         message = message,
+                                        accountBadgeEmail = if (isUnifiedView) accountEmails[message.accountId] else null,
                                         leftAction = settings.swipeLeftAction,
                                         rightAction = settings.swipeRightAction,
                                         onSwipe = { action ->
@@ -565,6 +598,27 @@ fun InboxScreen(
                                             scope.launch { viewModel.toggleStar(message) }
                                         }
                                     )
+                                }
+                                if (hasMoreMessages && searchQuery.isBlank()) {
+                                    item {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    viewModel.loadOlderMessages(account, currentFolder.key, settings.isUnifiedInbox)
+                                                },
+                                                enabled = !isRefreshing,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.testTag("inbox_load_older_button")
+                                            ) {
+                                                Text(stringResource(R.string.inbox_load_older), color = MailisBlue)
+                                            }
+                                        }
+                                    }
                                 }
                                 item { Spacer(modifier = Modifier.height(80.dp)) }
                             }
@@ -608,6 +662,7 @@ fun InboxScreen(
 
     if (showProfileSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val providerLabel = localizedProviderName(account.providerName)
         ModalBottomSheet(
             onDismissRequest = { showProfileSheet = false },
             sheetState = sheetState,
@@ -648,7 +703,7 @@ fun InboxScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${account.providerName} • ${account.email}",
+                            text = "$providerLabel • ${account.email}",
                             fontSize = 13.sp,
                             color = MailisSecondaryLabel,
                             maxLines = 1,
@@ -660,7 +715,9 @@ fun InboxScreen(
                         color = (if (account.isAuthenticated) MailisGreen else MailisOrange).copy(alpha = 0.15f)
                     ) {
                         Text(
-                            text = if (account.isAuthenticated) "Angemeldet" else "Offline",
+                            text = stringResource(
+                                if (account.isAuthenticated) R.string.inbox_status_signed_in else R.string.inbox_status_signed_out
+                            ),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -684,9 +741,9 @@ fun InboxScreen(
                     ) {
                         Text(
                             text = if (account.isMicrosoftOAuth()) {
-                                "Mit Microsoft anmelden (OAuth2)"
+                                stringResource(R.string.inbox_sign_in_microsoft)
                             } else {
-                                "Jetzt bei ${account.providerName} anmelden"
+                                stringResource(R.string.inbox_profile_sign_in_provider, providerLabel)
                             },
                             fontWeight = FontWeight.SemiBold
                         )
@@ -724,7 +781,7 @@ fun InboxScreen(
                                         Text(item.email, fontSize = 12.sp, color = MailisSecondaryLabel)
                                     }
                                     if (isCurrent) {
-                                        Icon(Icons.Default.Check, contentDescription = "Aktiv", tint = MailisBlue, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Check, contentDescription = stringResource(R.string.common_active), tint = MailisBlue, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (index < allAccounts.lastIndex) {
@@ -746,7 +803,7 @@ fun InboxScreen(
                         SidebarToolRow(
                             icon = Icons.Default.Person,
                             tint = MailisBlue,
-                            label = "Profil & Signatur bearbeiten",
+                            label = stringResource(R.string.inbox_profile_edit),
                             tag = "profile_sheet_settings_row",
                             onClick = {
                                 showProfileSheet = false
@@ -760,7 +817,7 @@ fun InboxScreen(
                         SidebarToolRow(
                             icon = Icons.Default.PersonAdd,
                             tint = MailisGreen,
-                            label = "Weiteres Konto hinzufügen",
+                            label = stringResource(R.string.inbox_profile_add_account),
                             tag = "profile_sheet_add_account_row",
                             onClick = {
                                 showProfileSheet = false
@@ -775,12 +832,13 @@ fun InboxScreen(
 
     val targetForDialog = loginTargetAccount
     if (targetForDialog != null) {
+        val targetProviderLabel = localizedProviderName(targetForDialog.providerName)
         AlertDialog(
             onDismissRequest = {
                 loginPassword = ""
                 loginTargetAccount = null
             },
-            title = { Text("Bei ${targetForDialog.providerName} anmelden") },
+            title = { Text(stringResource(R.string.inbox_login_dialog_title, targetProviderLabel)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -791,7 +849,7 @@ fun InboxScreen(
                     OutlinedTextField(
                         value = loginPassword,
                         onValueChange = { loginPassword = it },
-                        label = { Text("Passwort / App-Passwort") },
+                        label = { Text(stringResource(R.string.inbox_password_label)) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -807,13 +865,13 @@ fun InboxScreen(
                         loginTargetAccount = null
                         viewModel.syncScope(targetForDialog, currentFolder.key, settings.isUnifiedInbox, passwordOverride = pw)
                     }
-                ) { Text("Anmelden", color = MailisBlue, fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.common_sign_in), color = MailisBlue, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     loginPassword = ""
                     loginTargetAccount = null
-                }) { Text("Abbrechen") }
+                }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -848,7 +906,7 @@ private fun MailboxSidebar(
                 .padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
             Text(
-                text = "Postfächer",
+                text = stringResource(R.string.sidebar_title),
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -863,7 +921,7 @@ private fun MailboxSidebar(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (isAuthenticated) email else "$email • Nicht angemeldet",
+                text = if (isAuthenticated) email else stringResource(R.string.inbox_email_not_signed_in, email),
                 fontSize = 12.sp,
                 color = if (isAuthenticated) MailisSecondaryLabel else MailisOrange,
                 maxLines = 1,
@@ -904,7 +962,7 @@ private fun MailboxSidebar(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = folder.label,
+                            text = stringResource(folder.labelRes),
                             fontSize = 15.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (isSelected) MailisBlue else MaterialTheme.colorScheme.onSurface,
@@ -937,7 +995,7 @@ private fun MailboxSidebar(
                 SidebarToolRow(
                     icon = Icons.Default.Description,
                     tint = MailisOrange,
-                    label = "Vorlagen",
+                    label = stringResource(R.string.sidebar_templates),
                     tag = "sidebar_templates_row",
                     onClick = onOpenTemplates
                 )
@@ -948,7 +1006,7 @@ private fun MailboxSidebar(
                 SidebarToolRow(
                     icon = Icons.Default.Settings,
                     tint = MailisSecondaryLabel,
-                    label = "Einstellungen",
+                    label = stringResource(R.string.sidebar_settings),
                     tag = "sidebar_settings_row",
                     onClick = onOpenSettings
                 )
@@ -991,6 +1049,7 @@ private fun SidebarToolRow(
 @Composable
 private fun SwipeableMessageItem(
     message: MessageEntity,
+    accountBadgeEmail: String?,
     leftAction: SwipeAction,
     rightAction: SwipeAction,
     onSwipe: (SwipeAction) -> Unit,
@@ -1070,13 +1129,14 @@ private fun SwipeableMessageItem(
                 contentAlignment = alignment
             ) {
                 if (icon != null) {
-                    Icon(icon, contentDescription = action.label, tint = Color.White)
+                    Icon(icon, contentDescription = stringResource(action.labelRes), tint = Color.White)
                 }
             }
         }
     ) {
         MessageItemCard(
             message = message,
+            accountBadgeEmail = accountBadgeEmail,
             onClick = onClick,
             onStarClick = onStarClick
         )
@@ -1086,12 +1146,15 @@ private fun SwipeableMessageItem(
 @Composable
 private fun MessageItemCard(
     message: MessageEntity,
+    accountBadgeEmail: String?,
     onClick: () -> Unit,
     onStarClick: () -> Unit
 ) {
-    val isPgpArmored = message.body.contains("-----BEGIN PGP MESSAGE-----")
     val headerLabel = if (message.folder == "SENT" || message.folder == "DRAFTS") {
-        "An: ${message.recipient.ifBlank { "(Kein Empfänger)" }}"
+        stringResource(
+            R.string.inbox_to_recipient,
+            message.recipient.ifBlank { stringResource(R.string.inbox_no_recipient) }
+        )
     } else {
         message.senderName
     }
@@ -1137,13 +1200,8 @@ private fun MessageItemCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (message.hasAttachments) {
-                            Icon(Icons.Default.AttachFile, contentDescription = "Anhang", tint = MailisSecondaryLabel, modifier = Modifier.size(15.dp))
-                        }
-                        if (isPgpArmored) {
-                            Icon(Icons.Default.Lock, contentDescription = "PGP", tint = MailisGreen, modifier = Modifier.size(15.dp))
-                        }
+                    if (message.hasAttachments) {
+                        Icon(Icons.Default.AttachFile, contentDescription = stringResource(R.string.inbox_attachment_desc), tint = MailisSecondaryLabel, modifier = Modifier.size(15.dp))
                     }
                 }
 
@@ -1160,14 +1218,10 @@ private fun MessageItemCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                val previewText = if (isPgpArmored) {
-                    "PGP-verschlüsselte Nachricht"
-                } else {
-                    com.example.util.RealImapClient.cleanPlainText(message.body)
-                        .replace(Regex("[*`#]"), "")
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
-                }
+                val previewText = com.example.util.RealImapClient.cleanPlainText(message.body)
+                    .replace(Regex("[*`#]"), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
                 Text(
                     text = previewText,
                     fontSize = 13.sp,
@@ -1175,15 +1229,33 @@ private fun MessageItemCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!accountBadgeEmail.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = accountBadgeEmail,
+                        fontSize = 11.sp,
+                        color = MailisBlue,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             IconButton(onClick = onStarClick) {
                 Icon(
                     imageVector = if (message.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = "Markieren",
+                    contentDescription = stringResource(R.string.inbox_star_desc),
                     tint = if (message.isStarred) Color(0xFFFFCC00) else MailisSecondaryLabel
                 )
             }
         }
     }
 }
+
+@Composable
+private fun localizedProviderName(providerName: String): String =
+    if (providerName == "Benutzerdefiniert" || providerName == "Custom") {
+        stringResource(R.string.setup_provider_custom)
+    } else {
+        providerName
+    }

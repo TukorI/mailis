@@ -212,11 +212,11 @@ object MarkdownFormatter {
         )
     }
 
-    fun insertLink(value: TextFieldValue): TextFieldValue {
+    fun insertLink(value: TextFieldValue, defaultLabel: String = "Linktext"): TextFieldValue {
         val text = value.text
         val start = value.selection.min.coerceIn(0, text.length)
         val end = value.selection.max.coerceIn(0, text.length)
-        val label = if (start < end) text.substring(start, end) else "Linktext"
+        val label = if (start < end) text.substring(start, end) else defaultLabel
         val replacement = "[$label](https://)"
         val newText = text.replaceRange(start, end, replacement)
         val urlStart = start + label.length + 3

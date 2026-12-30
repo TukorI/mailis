@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AccountEntity
 import com.example.data.SwipeAction
+import com.example.data.ThemeMode
 import com.example.ui.EmailViewModel
 import com.example.ui.theme.MailisBlue
 import com.example.ui.theme.MailisGreen
@@ -87,6 +88,7 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     var displayNameInput by remember(account.id, account.displayName) { mutableStateOf(account.displayName) }
+    var signatureEnabledInput by remember(account.id, account.signatureEnabled) { mutableStateOf(account.signatureEnabled) }
     var signatureInput by remember(account.id, account.signature) { mutableStateOf(account.signature) }
     var accountFeedback by remember { mutableStateOf<String?>(null) }
 
@@ -98,10 +100,10 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Einstellungen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.settings_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = MailisBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MailisBlue)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -123,12 +125,17 @@ fun SettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val providerLabel = if (account.providerName == "Benutzerdefiniert" || account.providerName == "Custom") {
+                        stringResource(R.string.setup_provider_custom)
+                    } else {
+                        account.providerName
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Person, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text("Konto & Signatur", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("${account.providerName} • ${account.email}", fontSize = 12.sp, color = MailisSecondaryLabel)
+                            Text(stringResource(R.string.settings_account_signature), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("$providerLabel • ${account.email}", fontSize = 12.sp, color = MailisSecondaryLabel)
                         }
                     }
 
@@ -138,7 +145,7 @@ fun SettingsScreen(
                             displayNameInput = it
                             accountFeedback = null
                         },
-                        label = { Text("Anzeigename") },
+                        label = { Text(stringResource(R.string.settings_display_name)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -152,30 +159,33 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Signatur anhängen", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                            Text(stringResource(R.string.setup_signature_toggle), fontWeight = FontWeight.Medium, fontSize = 14.sp)
                             Text(
-                                text = if (account.signatureEnabled) "Aktiv (z. B. „Gesendet mit Mailis“)" else "Deaktiviert",
+                                text = stringResource(
+                                    if (signatureEnabledInput) R.string.settings_signature_subtitle_active else R.string.common_disabled
+                                ),
                                 fontSize = 12.sp,
                                 color = MailisSecondaryLabel
                             )
                         }
                         MailisSwitch(
-                            checked = account.signatureEnabled,
+                            checked = signatureEnabledInput,
                             onCheckedChange = { enabled ->
-                                scope.launch { viewModel.setSignatureEnabled(account, enabled) }
+                                signatureEnabledInput = enabled
+                                accountFeedback = null
                             },
                             modifier = Modifier.testTag("settings_signature_toggle")
                         )
                     }
 
-                    if (account.signatureEnabled) {
+                    if (signatureEnabledInput) {
                         OutlinedTextField(
                             value = signatureInput,
                             onValueChange = {
                                 signatureInput = it
                                 accountFeedback = null
                             },
-                            label = { Text("Signatur-Text") },
+                            label = { Text(stringResource(R.string.settings_signature_text)) },
                             maxLines = 3,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -194,17 +204,18 @@ fun SettingsScreen(
                                 viewModel.updateAccount(
                                     account.copy(
                                         displayName = displayNameInput.trim(),
-                                        signature = signatureInput
+                                        signatureEnabled = signatureEnabledInput,
+                                        signature = if (signatureEnabledInput) signatureInput else account.signature
                                     )
                                 )
-                                accountFeedback = "Änderungen gespeichert."
+                                accountFeedback = context.getString(R.string.settings_changes_saved)
                             }
                         },
                         modifier = Modifier
                             .align(Alignment.End)
                             .testTag("settings_account_save_button")
                     ) {
-                        Text("Speichern", color = MailisBlue, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.common_save), color = MailisBlue, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -217,19 +228,32 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SettingsToggleRow(
                         icon = Icons.Default.AllInbox,
-                        title = "Alle Postfächer zusammen",
-                        subtitle = "Unified Inbox für mehrere Konten",
+                        title = stringResource(R.string.settings_unified_title),
+                        subtitle = stringResource(R.string.settings_unified_subtitle),
                         checked = settings.isUnifiedInbox,
                         onCheckedChange = { viewModel.toggleUnifiedInbox(it) }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    SettingsToggleRow(
-                        icon = Icons.Default.DarkMode,
-                        title = "Dunkelmodus",
-                        subtitle = if (settings.isDarkMode) "Aktiv (Dunkles Design)" else "Aus (Helles Design)",
-                        checked = settings.isDarkMode,
-                        onCheckedChange = { viewModel.toggleDarkMode(it) }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.DarkMode, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(stringResource(R.string.settings_theme_title), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = settings.themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) },
+                                    label = { Text(stringResource(mode.labelRes), fontSize = 12.sp) },
+                                    modifier = Modifier.testTag("settings_theme_chip_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -242,9 +266,9 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Swipe, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Wischgesten", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(stringResource(R.string.settings_swipe_title), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
-                    Text("Nach links wischen", fontSize = 12.sp, color = MailisSecondaryLabel)
+                    Text(stringResource(R.string.settings_swipe_left), fontSize = 12.sp, color = MailisSecondaryLabel)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -253,11 +277,11 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.swipeLeftAction == action,
                                 onClick = { viewModel.setSwipeLeftAction(action) },
-                                label = { Text(action.label, fontSize = 12.sp) }
+                                label = { Text(stringResource(action.labelRes), fontSize = 12.sp) }
                             )
                         }
                     }
-                    Text("Nach rechts wischen", fontSize = 12.sp, color = MailisSecondaryLabel)
+                    Text(stringResource(R.string.settings_swipe_right), fontSize = 12.sp, color = MailisSecondaryLabel)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -266,7 +290,7 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.swipeRightAction == action,
                                 onClick = { viewModel.setSwipeRightAction(action) },
-                                label = { Text(action.label, fontSize = 12.sp) }
+                                label = { Text(stringResource(action.labelRes), fontSize = 12.sp) }
                             )
                         }
                     }
@@ -291,7 +315,7 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Description, contentDescription = null, tint = MailisBlue)
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("E-Mail-Vorlagen verwalten", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.settings_manage_templates), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MailisSecondaryLabel)
                     }
@@ -308,7 +332,7 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Add, contentDescription = null, tint = MailisBlue)
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("Weiteres E-Mail-Konto hinzufügen", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.settings_add_account), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MailisSecondaryLabel)
                     }
@@ -324,10 +348,10 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Translate, contentDescription = null, tint = MailisBlue)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Übersetzer-Server (LibreTranslate)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(stringResource(R.string.settings_translator_title), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                     Text(
-                        text = "Optional: Eigene selbst gehostete Instanz ohne API-Key. Leer lassen, um den Übersetzer auszublenden (der öffentliche Server libretranslate.com benötigt sonst einen bezahlten API-Key).",
+                        text = stringResource(R.string.settings_translator_desc),
                         fontSize = 12.sp,
                         color = MailisSecondaryLabel,
                         lineHeight = 16.sp
@@ -338,8 +362,8 @@ fun SettingsScreen(
                             translatorInput = it
                             translatorFeedback = null
                         },
-                        label = { Text("HTTPS Server-URL (optional)") },
-                        placeholder = { Text("z. B. https://translate.deinedomain.at/translate") },
+                        label = { Text(stringResource(R.string.settings_translator_url_label)) },
+                        placeholder = { Text(stringResource(R.string.settings_translator_url_placeholder)) },
                         isError = translatorIsError,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -357,15 +381,17 @@ fun SettingsScreen(
                             scope.launch {
                                 viewModel.setTranslatorEndpoint(translatorInput)
                                     .onSuccess {
-                                        translatorFeedback = if (translatorInput.isBlank()) {
-                                            "Übersetzer ausgeblendet."
-                                        } else {
-                                            "Server-URL sicher gespeichert."
-                                        }
+                                        translatorFeedback = context.getString(
+                                            if (translatorInput.isBlank()) {
+                                                R.string.settings_translator_hidden
+                                            } else {
+                                                R.string.settings_translator_saved
+                                            }
+                                        )
                                         translatorIsError = false
                                     }
                                     .onFailure { err ->
-                                        translatorFeedback = err.localizedMessage ?: "Ungültige HTTPS-URL."
+                                        translatorFeedback = err.localizedMessage ?: context.getString(R.string.settings_translator_invalid)
                                         translatorIsError = true
                                     }
                             }
@@ -374,7 +400,7 @@ fun SettingsScreen(
                             .align(Alignment.End)
                             .testTag("settings_translator_save_button")
                     ) {
-                        Text("Speichern", color = MailisBlue)
+                        Text(stringResource(R.string.common_save), color = MailisBlue)
                     }
                 }
             }
@@ -449,8 +475,8 @@ fun SettingsScreen(
                     Icon(Icons.Default.Delete, contentDescription = null, tint = MailisRed)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text("Konto aus Mailis entfernen", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MailisRed)
-                        Text("Löscht lokale Zugangsdaten & gespeicherte Kopien auf diesem Gerät", fontSize = 12.sp, color = MailisSecondaryLabel)
+                        Text(stringResource(R.string.settings_remove_account), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MailisRed)
+                        Text(stringResource(R.string.settings_remove_account_subtitle), fontSize = 12.sp, color = MailisSecondaryLabel)
                     }
                 }
             }
@@ -462,9 +488,9 @@ fun SettingsScreen(
     if (showDeleteAccountDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteAccountDialog = false },
-            title = { Text("Konto entfernen?") },
+            title = { Text(stringResource(R.string.settings_remove_account_dialog_title)) },
             text = {
-                Text("Das Konto ${account.email} sowie lokal zwischengespeicherte Nachrichten und Zugangsdaten werden von diesem Gerät entfernt. E-Mails auf dem Server bleiben unberührt.")
+                Text(stringResource(R.string.settings_remove_account_dialog_body, account.email))
             },
             confirmButton = {
                 TextButton(
@@ -476,12 +502,12 @@ fun SettingsScreen(
                         }
                     }
                 ) {
-                    Text("Entfernen", color = MailisRed, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.common_remove), color = MailisRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteAccountDialog = false }) {
-                    Text("Abbrechen")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )

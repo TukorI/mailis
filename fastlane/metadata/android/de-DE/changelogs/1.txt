@@ -1,5 +1,5 @@
 - Erstveröffentlichung (v1.0)
-- Echter TLS-IMAP- & SMTP-Client inkl. Microsoft OAuth2 (PKCE + XOAUTH2) & Server-Sync für Ordner und Status
+- Echtes TLS-IMAP & SMTP inkl. Microsoft OAuth2 (PKCE + XOAUTH2) & Server-Synchronisation für Ordner und Status
 - Sichere HTML-Ansicht mit Datenschutz-Bildblockierung
 - Markdown-Editor (HTML + Reintext), bearbeitbare Entwürfe & echte MIME-Anhänge
-- Lokale AES-256-GCM-Verschlüsselung, Kontowechsel, Unified Inbox, Wischgesten, Vorlagen & Dunkelmodus
+- Lokale AES-256-GCM-Verschlüsselung, Kontowechsel, Gemeinsamer Posteingang, Wischgesten, Vorlagen, Dunkelmodus sowie Deutsch & Englisch

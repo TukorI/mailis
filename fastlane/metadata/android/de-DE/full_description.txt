@@ -1,12 +1,12 @@
-Mailis ist ein zu 100 % quelloffener, datenschutzfreundlicher E-Mail-Client für Android mit aufgeräumtem, minimalistischem Design — komplett ohne Firebase, ohne Google Play Services, ohne Werbung und ohne Tracking.
+Mailis ist eine zu 100 % quelloffene, datenschutzfreundliche E-Mail-App für Android mit aufgeräumtem, schlichtem Design — komplett ohne Firebase, ohne Google Play Services, ohne Werbung und ohne Tracking.
 
 Funktionen:
-- Echter TLS-IMAP- & SMTP-Client (STARTTLS & implizites TLS) mit strikter SNI- und Zertifikatsprüfung sowie Server-Synchronisation für Lesen, Favoriten, Archiv & Papierkorb
+- Echtes TLS-IMAP & SMTP (STARTTLS & implizites TLS) mit strikter SNI- und Zertifikatsprüfung sowie Server-Synchronisation für Gelesen-Status, Favoriten, Archiv & Papierkorb
 - Microsoft / Outlook OAuth2-Anmeldung (PKCE) über den Systembrowser inkl. XOAUTH2 für IMAP & SMTP
 - Anbieter-Vorlagen für Outlook, GMX, Gmail & iCloud (per App-Passwort), mailbox.org, Posteo sowie beliebige eigene IMAP/SMTP-Server
-- Abgeschottete HTML-Mail-Ansicht (JavaScript deaktiviert, strikte CSP, externe Bilder standardmäßig blockiert mit Ein-Klick-Freigabe)
+- Abgeschottete HTML-Ansicht (JavaScript deaktiviert, strikte CSP, externe Bilder standardmäßig blockiert mit Freigabe per Tipp)
 - Lokale AES-256-GCM-Verschlüsselung im Android Keystore für zwischengespeicherte Nachrichten und Zugangsdaten
-- Mehrere Konten, Unified Inbox, Postfach-Seitenleiste und frei konfigurierbare Wischgesten
-- Markdown-Editor mit Live-Vorschau (Versand als multipart/alternative HTML + Reintext), bearbeitbare Entwürfe, E-Mail-Vorlagen, ein-/ausschaltbare Signatur und echte MIME-Anhänge ohne Speicherberechtigungen (SAF & Photo Picker)
+- Mehrere Konten, Gemeinsamer Posteingang, Postfach-Seitenleiste und frei konfigurierbare Wischgesten
+- Markdown-Editor mit Live-Vorschau (Versand als multipart/alternative HTML + Reintext), bearbeitbare Entwürfe, E-Mail-Vorlagen, ein-/ausschaltbare Signatur und echte MIME-Anhänge ohne Speicherberechtigungen
 - Optionaler selbst gehosteter HTTPS-LibreTranslate-Server (standardmäßig ausgeblendet)
-- Helles & dunkles Design (Dark Mode)
+- Helles & dunkles Design (Dunkelmodus) sowie vollständige deutsche und englische Sprachunterstützung

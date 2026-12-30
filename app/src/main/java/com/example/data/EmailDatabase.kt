@@ -11,16 +11,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         AccountEntity::class,
         MessageEntity::class,
-        PgpKeyEntity::class,
         TemplateEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class EmailDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun messageDao(): MessageDao
-    abstract fun pgpKeyDao(): PgpKeyDao
     abstract fun templateDao(): TemplateDao
 
     companion object {
@@ -53,6 +51,83 @@ abstract class EmailDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS pgp_keys")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE accounts_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        providerName TEXT NOT NULL,
+                        email TEXT NOT NULL,
+                        imapHost TEXT NOT NULL,
+                        imapPort INTEGER NOT NULL,
+                        smtpHost TEXT NOT NULL,
+                        smtpPort INTEGER NOT NULL,
+                        displayName TEXT NOT NULL,
+                        signature TEXT NOT NULL,
+                        signatureEnabled INTEGER NOT NULL,
+                        isAuthenticated INTEGER NOT NULL,
+                        authType TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO accounts_new (
+                        id, providerName, email, imapHost, imapPort, smtpHost, smtpPort,
+                        displayName, signature, signatureEnabled, isAuthenticated, authType
+                    )
+                    SELECT id, providerName, email, imapHost, imapPort, smtpHost, smtpPort,
+                        displayName, signature, signatureEnabled, isAuthenticated, authType
+                    FROM accounts
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE accounts")
+                db.execSQL("ALTER TABLE accounts_new RENAME TO accounts")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE messages_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        accountId INTEGER NOT NULL,
+                        folder TEXT NOT NULL,
+                        senderName TEXT NOT NULL,
+                        senderEmail TEXT NOT NULL,
+                        recipient TEXT NOT NULL,
+                        subject TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        timestamp INTEGER NOT NULL,
+                        isRead INTEGER NOT NULL,
+                        isStarred INTEGER NOT NULL,
+                        hasAttachments INTEGER NOT NULL,
+                        attachmentName TEXT,
+                        requestReadReceipt INTEGER NOT NULL,
+                        readReceiptConfirmed INTEGER NOT NULL,
+                        serverUid INTEGER,
+                        bodyHtml TEXT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO messages_new (
+                        id, accountId, folder, senderName, senderEmail, recipient, subject, body,
+                        timestamp, isRead, isStarred, hasAttachments, attachmentName,
+                        requestReadReceipt, readReceiptConfirmed, serverUid, bodyHtml
+                    )
+                    SELECT id, accountId, folder, senderName, senderEmail, recipient, subject, body,
+                        timestamp, isRead, isStarred, hasAttachments, attachmentName,
+                        requestReadReceipt, readReceiptConfirmed, serverUid, bodyHtml
+                    FROM messages
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE messages")
+                db.execSQL("ALTER TABLE messages_new RENAME TO messages")
+            }
+        }
+
         fun getDatabase(context: Context): EmailDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -60,7 +135,7 @@ abstract class EmailDatabase : RoomDatabase() {
                     EmailDatabase::class.java,
                     "mailis_database"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

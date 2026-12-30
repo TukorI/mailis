@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +24,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.ThemeMode
 import com.example.ui.EmailViewModel
 import com.example.ui.screens.AccountSetupScreen
 import com.example.ui.screens.ComposeScreen
@@ -31,7 +33,7 @@ import com.example.ui.screens.MessageDetailScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TemplatesScreen
 import com.example.ui.theme.MailisBlue
-import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.MailisTheme
 import com.example.util.MicrosoftOAuthManager
 
 class MainActivity : ComponentActivity() {
@@ -61,7 +63,12 @@ class MainActivity : ComponentActivity() {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val accounts by viewModel.accounts.collectAsStateWithLifecycle()
             val accountsLoaded by viewModel.accountsLoaded.collectAsStateWithLifecycle()
-            val useDarkTheme = settings.isDarkMode
+            val systemDark = isSystemInDarkTheme()
+            val useDarkTheme = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
             val view = LocalView.current
             if (!view.isInEditMode) {
                 SideEffect {
@@ -71,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MyApplicationTheme(darkTheme = useDarkTheme) {
+            MailisTheme(darkTheme = useDarkTheme) {
                 if (!accountsLoaded) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MailisBlue)

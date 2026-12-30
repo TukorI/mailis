@@ -8,16 +8,14 @@ data class AccountEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val providerName: String,
     val email: String,
-    val serverName: String,
     val imapHost: String,
     val imapPort: Int = 993,
     val smtpHost: String,
     val smtpPort: Int = 465,
     val displayName: String = "",
-    val signature: String = "--\nGesendet mit Mailis",
+    val signature: String = "",
     val signatureEnabled: Boolean = true,
     val isAuthenticated: Boolean = false,
-    val isDefault: Boolean = false,
     val authType: String = AUTH_PASSWORD
 ) {
     fun isMicrosoftOAuth(): Boolean =
@@ -43,30 +41,12 @@ data class MessageEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val isRead: Boolean = false,
     val isStarred: Boolean = false,
-    val isEncrypted: Boolean = false,
-    val isSigned: Boolean = false,
-    val pgpStatus: String = "NONE",
     val hasAttachments: Boolean = false,
-    val attachmentName: String? = null, // JSON-encoded or serialized list of AttachmentItem
+    val attachmentName: String? = null, // JSON-encoded list of AttachmentItem
     val requestReadReceipt: Boolean = false,
     val readReceiptConfirmed: Boolean = false,
-    val expiresAt: Long? = null,
-    val isLocalProtected: Boolean = false,
     val serverUid: Long? = null,
     val bodyHtml: String? = null
-)
-
-@Entity(tableName = "pgp_keys")
-data class PgpKeyEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val email: String,
-    val keyName: String,
-    val publicKey: String,
-    val privateKey: String?,
-    val isPrivate: Boolean = true,
-    val createdAt: Long = System.currentTimeMillis(),
-    val fingerprint: String? = null,
-    val source: String = "LOCAL" // LOCAL, IMPORTED, KEYSERVER, WKD
 )
 
 @Entity(tableName = "templates")

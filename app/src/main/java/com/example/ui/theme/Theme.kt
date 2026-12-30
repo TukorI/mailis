@@ -84,7 +84,7 @@ fun MailisSwitch(
 }
 
 @Composable
-fun MyApplicationTheme(
+fun MailisTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {

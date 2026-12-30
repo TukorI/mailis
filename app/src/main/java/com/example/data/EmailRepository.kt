@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import com.example.R
 import com.example.util.CryptoStorage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -10,7 +11,8 @@ import kotlinx.coroutines.flow.map
  * for locally cached message bodies and HTML content.
  */
 class EmailRepository(context: Context) {
-    private val db = EmailDatabase.getDatabase(context)
+    private val appContext = context.applicationContext
+    private val db = EmailDatabase.getDatabase(appContext)
     private val accountDao = db.accountDao()
     private val messageDao = db.messageDao()
     private val templateDao = db.templateDao()
@@ -51,6 +53,22 @@ class EmailRepository(context: Context) {
             ?.let { decryptMessage(it) }
     }
 
+    suspend fun deleteMissingServerMessages(
+        accountId: Long,
+        folder: String,
+        serverUids: Set<Long>,
+        minServerUid: Long? = null
+    ) {
+        val local = messageDao.getMessagesForFolderOnce(accountId, folder)
+        local.forEach { msg ->
+            val uid = msg.serverUid ?: return@forEach
+            val withinFetchedWindow = minServerUid == null || uid >= minServerUid
+            if (withinFetchedWindow && uid !in serverUids) {
+                messageDao.deleteMessage(msg.id)
+            }
+        }
+    }
+
     suspend fun insertAccount(account: AccountEntity): Long = accountDao.insertAccount(account)
 
     suspend fun updateAccount(account: AccountEntity) = accountDao.updateAccount(account)
@@ -84,8 +102,6 @@ class EmailRepository(context: Context) {
         messageDao.updateMessage(toStore)
     }
 
-    suspend fun moveToFolder(id: Long, folder: String) = messageDao.moveToFolder(id, folder)
-
     suspend fun setReadStatus(id: Long, isRead: Boolean) = messageDao.setReadStatus(id, isRead)
 
     suspend fun confirmReadReceipt(id: Long) = messageDao.confirmReadReceipt(id)
@@ -102,14 +118,14 @@ class EmailRepository(context: Context) {
         if (templateDao.countTemplates() == 0) {
             templateDao.insertTemplate(
                 TemplateEntity(
-                    title = "Kurze Bestätigung",
-                    content = "Hallo,\n\nvielen Dank für Ihre Nachricht. Ich habe alles erhalten und melde mich **schnellstmöglich** bei Ihnen."
+                    title = appContext.getString(R.string.default_template_1_title),
+                    content = appContext.getString(R.string.default_template_1_body)
                 )
             )
             templateDao.insertTemplate(
                 TemplateEntity(
-                    title = "Terminvorschlag",
-                    content = "Hallo,\n\npasst Ihnen ein kurzes Gespräch an einem der folgenden Termine?\n- Dienstag, 10:00 Uhr\n- Donnerstag, 14:30 Uhr"
+                    title = appContext.getString(R.string.default_template_2_title),
+                    content = appContext.getString(R.string.default_template_2_body)
                 )
             )
         }

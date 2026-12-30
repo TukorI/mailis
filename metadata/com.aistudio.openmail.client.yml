@@ -1,19 +1,18 @@
-# F-Droid metadata recipe template for submission to https://gitlab.com/fdroid/fdroiddata
-# Replace `yourusername/mailis` with your public GitHub/GitLab repository path before opening the MR.
+# F-Droid metadata recipe for submission to https://gitlab.com/fdroid/fdroiddata
 
 Categories:
   - Internet
 License: GPL-3.0-or-later
 AuthorName: Mailis Contributors
-WebSite: https://github.com/yourusername/mailis
-SourceCode: https://github.com/yourusername/mailis
-IssueTracker: https://github.com/yourusername/mailis/issues
+WebSite: https://github.com/TukorI/mailis
+SourceCode: https://github.com/TukorI/mailis
+IssueTracker: https://github.com/TukorI/mailis/issues
 Donate: https://buymeacoffee.com/tukori
 
 AutoName: Mailis
 
 RepoType: git
-Repo: https://github.com/yourusername/mailis.git
+Repo: https://github.com/TukorI/mailis.git
 
 Builds:
   - versionName: '1.0'

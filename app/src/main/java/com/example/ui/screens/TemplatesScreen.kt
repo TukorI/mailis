@@ -42,11 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.TemplateEntity
 import com.example.ui.EmailViewModel
 import com.example.ui.theme.MailisBlue
@@ -70,10 +72,10 @@ fun TemplatesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("E-Mail-Vorlagen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.templates_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("templates_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = MailisBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MailisBlue)
                     }
                 },
                 actions = {
@@ -86,7 +88,7 @@ fun TemplatesScreen(
                         },
                         modifier = Modifier.testTag("add_template_button")
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Neue Vorlage", tint = MailisBlue)
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.templates_new), tint = MailisBlue)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -104,7 +106,7 @@ fun TemplatesScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Description, contentDescription = null, tint = MailisSecondaryLabel)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Noch keine Vorlagen gespeichert.", color = MailisSecondaryLabel)
+                    Text(stringResource(R.string.templates_empty), color = MailisSecondaryLabel)
                 }
             }
         } else {
@@ -141,14 +143,14 @@ fun TemplatesScreen(
                                         showEditor = true
                                     }
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Bearbeiten", tint = MailisBlue)
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.common_edit), tint = MailisBlue)
                                 }
                                 IconButton(
                                     onClick = {
                                         scope.launch { viewModel.deleteTemplate(tpl.id) }
                                     }
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = MailisRed)
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.common_delete), tint = MailisRed)
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -169,20 +171,26 @@ fun TemplatesScreen(
     if (showEditor) {
         AlertDialog(
             onDismissRequest = { showEditor = false },
-            title = { Text(if (editingTemplate == null) "Neue Vorlage" else "Vorlage bearbeiten") },
+            title = {
+                Text(
+                    stringResource(
+                        if (editingTemplate == null) R.string.templates_new else R.string.templates_edit
+                    )
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = titleInput,
                         onValueChange = { titleInput = it },
-                        label = { Text("Titel") },
+                        label = { Text(stringResource(R.string.templates_field_title)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = contentInput,
                         onValueChange = { contentInput = it },
-                        label = { Text("Text (Markdown unterstützt)") },
+                        label = { Text(stringResource(R.string.templates_field_content)) },
                         minLines = 4,
                         maxLines = 8,
                         modifier = Modifier.fillMaxWidth()
@@ -190,26 +198,29 @@ fun TemplatesScreen(
                 }
             },
             confirmButton = {
+                val canSave = titleInput.isNotBlank() && contentInput.isNotBlank()
                 TextButton(
+                    enabled = canSave,
                     onClick = {
-                        if (titleInput.isNotBlank() && contentInput.isNotBlank()) {
-                            scope.launch {
-                                viewModel.saveTemplate(
-                                    id = editingTemplate?.id ?: 0L,
-                                    title = titleInput,
-                                    content = contentInput
-                                )
-                                showEditor = false
-                            }
+                        scope.launch {
+                            viewModel.saveTemplate(
+                                id = editingTemplate?.id ?: 0L,
+                                title = titleInput,
+                                content = contentInput
+                            )
+                            showEditor = false
                         }
                     }
                 ) {
-                    Text("Speichern", color = MailisBlue)
+                    Text(
+                        stringResource(R.string.common_save),
+                        color = if (canSave) MailisBlue else MailisSecondaryLabel
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEditor = false }) {
-                    Text("Abbrechen")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )

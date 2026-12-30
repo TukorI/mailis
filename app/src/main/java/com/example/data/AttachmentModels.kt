@@ -3,9 +3,9 @@ package com.example.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.example.R
 import org.json.JSONArray
 import org.json.JSONObject
-
 import java.util.Locale
 
 data class AttachmentItem(
@@ -14,11 +14,15 @@ data class AttachmentItem(
     val sizeBytes: Long = 0L,
     val mimeType: String = "application/octet-stream"
 ) {
-    fun formattedSize(): String {
-        if (sizeBytes <= 0L) return "Unbekannte Größe"
+    fun formattedSize(context: Context): String =
+        formattedSize(context.getString(R.string.attachment_unknown_size))
+
+    fun formattedSize(unknownSizeLabel: String): String {
+        if (sizeBytes <= 0L) return unknownSizeLabel
         val kb = sizeBytes / 1024.0
-        if (kb < 1024.0) return String.format(Locale.GERMANY, "%.1f KB", kb)
-        return String.format(Locale.GERMANY, "%.1f MB", kb / 1024.0)
+        val locale = Locale.getDefault()
+        if (kb < 1024.0) return String.format(locale, "%.1f KB", kb)
+        return String.format(locale, "%.1f MB", kb / 1024.0)
     }
 
     companion object {
@@ -38,7 +42,7 @@ data class AttachmentItem(
             return array.toString()
         }
 
-        fun decodeList(raw: String?): List<AttachmentItem> {
+        fun decodeList(raw: String?, defaultName: String = "Attachment"): List<AttachmentItem> {
             if (raw.isNullOrBlank()) return emptyList()
             return try {
                 val array = JSONArray(raw)
@@ -47,7 +51,7 @@ data class AttachmentItem(
                         val obj = array.getJSONObject(i)
                         add(
                             AttachmentItem(
-                                name = obj.optString("name", "Anhang"),
+                                name = obj.optString("name", defaultName),
                                 uriString = obj.optString("uri", ""),
                                 sizeBytes = obj.optLong("size", 0L),
                                 mimeType = obj.optString("mime", "application/octet-stream")
@@ -56,14 +60,13 @@ data class AttachmentItem(
                     }
                 }
             } catch (_: Exception) {
-                // Backward compatibility with legacy plain filename strings
                 listOf(AttachmentItem(name = raw, uriString = ""))
             }
         }
 
         fun fromUri(context: Context, uri: Uri): AttachmentItem {
             val resolver = context.contentResolver
-            var name = uri.lastPathSegment ?: "datei"
+            var name = uri.lastPathSegment ?: context.getString(R.string.attachment_default_name)
             var size = 0L
             runCatching {
                 resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)

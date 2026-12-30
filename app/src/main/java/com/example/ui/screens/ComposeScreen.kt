@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Save
@@ -41,6 +43,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -67,12 +71,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.AccountEntity
 import com.example.data.AttachmentItem
 import com.example.ui.EmailViewModel
@@ -98,28 +104,38 @@ fun ComposeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val allAccounts by viewModel.accounts.collectAsStateWithLifecycle()
+
+    var selectedAccountId by remember(account.id, draftId) { mutableStateOf(account.id) }
+    val activeAccount = allAccounts.find { it.id == selectedAccountId } ?: account
+    var showAccountMenu by remember { mutableStateOf(false) }
 
     var recipient by remember(draftId, initialRecipient) { mutableStateOf(initialRecipient) }
     var subject by remember(draftId, initialSubject) { mutableStateOf(initialSubject) }
     var bodyValue by remember(draftId) { mutableStateOf(TextFieldValue("")) }
     var requestReadReceipt by remember(draftId) { mutableStateOf(false) }
+    var includeSignature by remember(activeAccount.id, activeAccount.signatureEnabled, draftId) {
+        mutableStateOf(activeAccount.signatureEnabled)
+    }
     var isPreviewMode by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var recipientError by remember { mutableStateOf<String?>(null) }
     var sendError by remember { mutableStateOf<String?>(null) }
     val attachments = remember(draftId) { mutableStateListOf<AttachmentItem>() }
+    val defaultAttachmentName = stringResource(R.string.attachment_default_name)
 
     LaunchedEffect(draftId) {
         if (draftId > 0L) {
             val draft = viewModel.getMessageById(draftId)
             if (draft != null) {
+                selectedAccountId = draft.accountId
                 recipient = draft.recipient
-                subject = if (draft.subject == "(Kein Betreff)") "" else draft.subject
+                subject = if (draft.subject == "(Kein Betreff)" || draft.subject == "(No subject)") "" else draft.subject
                 bodyValue = TextFieldValue(draft.body, selection = TextRange(draft.body.length))
                 requestReadReceipt = draft.requestReadReceipt
                 attachments.clear()
-                attachments.addAll(AttachmentItem.decodeList(draft.attachmentName))
+                attachments.addAll(AttachmentItem.decodeList(draft.attachmentName, defaultAttachmentName))
             }
         }
     }
@@ -163,29 +179,38 @@ fun ComposeScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (draftId > 0L) "Entwurf bearbeiten" else "Neue E-Mail",
+                        text = stringResource(
+                            if (draftId > 0L) R.string.compose_title_edit_draft else R.string.compose_title_new
+                        ),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("compose_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Abbrechen", tint = MailisBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_cancel), tint = MailisBlue)
                     }
                 },
                 actions = {
+                    val hasAnyContent = recipient.isNotBlank() || subject.isNotBlank() ||
+                        bodyValue.text.isNotBlank() || attachments.isNotEmpty()
                     IconButton(
                         onClick = {
+                            if (!hasAnyContent) {
+                                sendError = context.getString(R.string.compose_error_empty_draft)
+                                return@IconButton
+                            }
                             isSending = true
                             sendError = null
                             scope.launch {
                                 val result = viewModel.sendMessage(
-                                    account = account,
+                                    account = activeAccount,
                                     recipient = recipient,
                                     subject = subject,
                                     body = bodyValue.text,
                                     attachments = attachments.toList(),
                                     requestReadReceipt = requestReadReceipt,
+                                    includeSignature = includeSignature,
                                     asDraft = true,
                                     draftId = draftId
                                 )
@@ -193,33 +218,41 @@ fun ComposeScreen(
                                 result.onSuccess {
                                     onEmailSent()
                                 }.onFailure { err ->
-                                    sendError = err.localizedMessage ?: "Entwurf konnte nicht gespeichert werden."
+                                    sendError = err.localizedMessage ?: context.getString(R.string.compose_error_draft_save)
                                 }
                             }
                         },
-                        enabled = !isSending,
+                        enabled = !isSending && hasAnyContent,
                         modifier = Modifier.testTag("compose_draft_button")
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = "Als Entwurf speichern", tint = MailisBlue)
+                        Icon(
+                            Icons.Default.Save,
+                            contentDescription = stringResource(R.string.compose_save_draft),
+                            tint = if (hasAnyContent) MailisBlue else MailisSecondaryLabel
+                        )
                     }
                     IconButton(
                         onClick = {
-                            val trimmedRecipient = recipient.trim()
-                            if (!Patterns.EMAIL_ADDRESS.matcher(trimmedRecipient).matches()) {
-                                recipientError = "Bitte eine gültige Empfänger-Adresse eingeben."
+                            val parsedRecipients = recipient.split(",", ";")
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                            if (parsedRecipients.isEmpty() || parsedRecipients.any { !Patterns.EMAIL_ADDRESS.matcher(it).matches() }) {
+                                recipientError = context.getString(R.string.compose_error_invalid_recipient)
                                 return@IconButton
                             }
+                            val normalizedRecipient = parsedRecipients.joinToString(", ")
                             recipientError = null
                             sendError = null
                             isSending = true
                             scope.launch {
                                 val result = viewModel.sendMessage(
-                                    account = account,
-                                    recipient = trimmedRecipient,
+                                    account = activeAccount,
+                                    recipient = normalizedRecipient,
                                     subject = subject,
                                     body = bodyValue.text,
                                     attachments = attachments.toList(),
                                     requestReadReceipt = requestReadReceipt,
+                                    includeSignature = includeSignature,
                                     asDraft = false,
                                     draftId = draftId
                                 )
@@ -227,7 +260,7 @@ fun ComposeScreen(
                                 result.onSuccess {
                                     onEmailSent()
                                 }.onFailure { err ->
-                                    sendError = err.localizedMessage ?: "E-Mail konnte nicht über SMTP gesendet werden."
+                                    sendError = err.localizedMessage ?: context.getString(R.string.compose_error_send_failed)
                                 }
                             }
                         },
@@ -237,7 +270,7 @@ fun ComposeScreen(
                         if (isSending) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MailisBlue)
                         } else {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Senden", tint = if (recipient.isNotBlank()) MailisBlue else MailisSecondaryLabel)
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.compose_send), tint = if (recipient.isNotBlank()) MailisBlue else MailisSecondaryLabel)
                         }
                     }
                 },
@@ -269,14 +302,39 @@ fun ComposeScreen(
                 }
             }
 
-            OutlinedTextField(
-                value = account.email,
-                onValueChange = {},
-                label = { Text("Von") },
-                modifier = Modifier.fillMaxWidth(),
-                readOnly = true,
-                shape = RoundedCornerShape(12.dp)
-            )
+            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = activeAccount.email,
+                    onValueChange = {},
+                    label = { Text(stringResource(R.string.compose_from)) },
+                    trailingIcon = {
+                        if (allAccounts.size > 1) {
+                            IconButton(onClick = { showAccountMenu = true }) {
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.compose_from), tint = MailisSecondaryLabel)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    readOnly = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
+                if (allAccounts.size > 1) {
+                    DropdownMenu(
+                        expanded = showAccountMenu,
+                        onDismissRequest = { showAccountMenu = false }
+                    ) {
+                        allAccounts.forEach { acc ->
+                            DropdownMenuItem(
+                                text = { Text(acc.email) },
+                                onClick = {
+                                    selectedAccountId = acc.id
+                                    showAccountMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = recipient,
@@ -284,7 +342,7 @@ fun ComposeScreen(
                     recipient = it
                     recipientError = null
                 },
-                label = { Text("An (Empfänger)") },
+                label = { Text(stringResource(R.string.compose_to)) },
                 isError = recipientError != null,
                 supportingText = recipientError?.let { err -> { Text(err) } },
                 modifier = Modifier
@@ -297,7 +355,7 @@ fun ComposeScreen(
             OutlinedTextField(
                 value = subject,
                 onValueChange = { subject = it },
-                label = { Text("Betreff") },
+                label = { Text(stringResource(R.string.compose_subject)) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("compose_subject_input"),
@@ -318,7 +376,7 @@ fun ComposeScreen(
                 ) {
                     Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Vorlage")
+                    Text(stringResource(R.string.compose_template))
                 }
                 OutlinedButton(
                     onClick = { docPicker.launch(arrayOf("*/*")) },
@@ -327,7 +385,7 @@ fun ComposeScreen(
                 ) {
                     Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Dateien")
+                    Text(stringResource(R.string.compose_files))
                 }
                 OutlinedButton(
                     onClick = {
@@ -338,7 +396,7 @@ fun ComposeScreen(
                 ) {
                     Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Fotos")
+                    Text(stringResource(R.string.compose_photos))
                 }
             }
 
@@ -351,17 +409,22 @@ fun ComposeScreen(
                         InputChip(
                             selected = true,
                             onClick = { attachments.remove(file) },
-                            label = { Text("${file.name} (${file.formattedSize()})", fontSize = 12.sp) },
+                            label = { Text("${file.name} (${file.formattedSize(context)})", fontSize = 12.sp) },
                             leadingIcon = {
                                 Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
                             trailingIcon = {
-                                Icon(Icons.Default.Close, contentDescription = "Entfernen", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_remove), modifier = Modifier.size(16.dp))
                             }
                         )
                     }
                 }
             }
+
+            val boldPlaceholder = stringResource(R.string.compose_bold).lowercase()
+            val italicPlaceholder = stringResource(R.string.compose_italic).lowercase()
+            val codePlaceholder = stringResource(R.string.compose_code).lowercase()
+            val linkPlaceholder = stringResource(R.string.compose_link_placeholder)
 
             Card(
                 shape = RoundedCornerShape(12.dp),
@@ -375,41 +438,48 @@ fun ComposeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = { bodyValue = MarkdownFormatter.wrapSelection(bodyValue, "**", "**", "fett") }
+                        onClick = { bodyValue = MarkdownFormatter.wrapSelection(bodyValue, "**", "**", boldPlaceholder) }
                     ) {
-                        Icon(Icons.Default.FormatBold, contentDescription = "Fett")
+                        Icon(Icons.Default.FormatBold, contentDescription = stringResource(R.string.compose_bold))
                     }
                     IconButton(
-                        onClick = { bodyValue = MarkdownFormatter.wrapSelection(bodyValue, "*", "*", "kursiv") }
+                        onClick = { bodyValue = MarkdownFormatter.wrapSelection(bodyValue, "*", "*", italicPlaceholder) }
                     ) {
-                        Icon(Icons.Default.FormatItalic, contentDescription = "Kursiv")
+                        Icon(Icons.Default.FormatItalic, contentDescription = stringResource(R.string.compose_italic))
                     }
                     IconButton(
                         onClick = { bodyValue = MarkdownFormatter.prefixCurrentLine(bodyValue, "- ") }
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "Liste")
+                        Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = stringResource(R.string.compose_list))
                     }
                     IconButton(
-                        onClick = { bodyValue = MarkdownFormatter.insertLink(bodyValue) }
+                        onClick = { bodyValue = MarkdownFormatter.insertLink(bodyValue, linkPlaceholder) }
                     ) {
-                        Icon(Icons.Default.Link, contentDescription = "Link einfügen")
+                        Icon(Icons.Default.Link, contentDescription = stringResource(R.string.compose_link))
                     }
                     IconButton(
-                        onClick = { bodyValue = MarkdownFormatter.wrapSelection(bodyValue, "`", "`", "code") }
+                        onClick = { bodyValue = MarkdownFormatter.wrapSelection(bodyValue, "`", "`", codePlaceholder) }
                     ) {
-                        Icon(Icons.Default.Code, contentDescription = "Code")
+                        Icon(Icons.Default.Code, contentDescription = stringResource(R.string.compose_code))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     FilterChip(
                         selected = isPreviewMode,
                         onClick = { isPreviewMode = !isPreviewMode },
-                        label = { Text("Vorschau", fontSize = 12.sp) },
+                        label = { Text(stringResource(R.string.compose_preview), fontSize = 12.sp) },
                         leadingIcon = { Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                 }
             }
 
             if (isPreviewMode) {
+                val previewMarkdown = remember(bodyValue.text, includeSignature, activeAccount.signature) {
+                    if (bodyValue.text.isNotBlank() && includeSignature && activeAccount.signature.isNotBlank()) {
+                        "${bodyValue.text}\n\n${activeAccount.signature}"
+                    } else {
+                        bodyValue.text
+                    }
+                }
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -418,7 +488,7 @@ fun ComposeScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     val formatted = MarkdownFormatter.parseToAnnotatedString(
-                        markdown = bodyValue.text.ifBlank { "_Keine Vorschau verfügbar_" },
+                        markdown = previewMarkdown.ifBlank { stringResource(R.string.compose_no_preview) },
                         linkColor = MailisBlue,
                         codeBg = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -435,7 +505,7 @@ fun ComposeScreen(
                 OutlinedTextField(
                     value = bodyValue,
                     onValueChange = { bodyValue = it },
-                    label = { Text("Nachricht schreiben (Markdown möglich)...") },
+                    label = { Text(stringResource(R.string.compose_body_hint)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp)
@@ -458,7 +528,7 @@ fun ComposeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Lesebestätigung anfordern", fontSize = 14.sp)
+                        Text(stringResource(R.string.compose_request_read_receipt), fontSize = 14.sp)
                     }
                     MailisSwitch(
                         checked = requestReadReceipt,
@@ -467,7 +537,7 @@ fun ComposeScreen(
                 }
             }
 
-            if (account.signature.isNotBlank()) {
+            if (activeAccount.signature.isNotBlank()) {
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -475,37 +545,27 @@ fun ComposeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (account.signatureEnabled) "Signatur aktiv" else "Signatur deaktiviert",
-                                fontSize = 13.sp,
+                                text = stringResource(R.string.compose_signature_this_email),
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = account.signature.replace("\n", " "),
+                                text = activeAccount.signature.replace("\n", " "),
                                 fontSize = 11.sp,
                                 color = MailisSecondaryLabel
                             )
                         }
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    viewModel.setSignatureEnabled(account, !account.signatureEnabled)
-                                }
-                            },
+                        MailisSwitch(
+                            checked = includeSignature,
+                            onCheckedChange = { includeSignature = it },
                             modifier = Modifier.testTag("compose_signature_toggle_button")
-                        ) {
-                            Text(
-                                text = if (account.signatureEnabled) "Deaktivieren" else "Aktivieren",
-                                color = if (account.signatureEnabled) MailisOrange else MailisBlue,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -515,10 +575,10 @@ fun ComposeScreen(
     if (showTemplatesDialog) {
         AlertDialog(
             onDismissRequest = { showTemplatesDialog = false },
-            title = { Text("Vorlage einfügen") },
+            title = { Text(stringResource(R.string.compose_insert_template)) },
             text = {
                 if (templates.isEmpty()) {
-                    Text("Keine Vorlagen vorhanden.", color = MailisSecondaryLabel)
+                    Text(stringResource(R.string.compose_no_templates), color = MailisSecondaryLabel)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         templates.forEach { tpl ->
@@ -541,7 +601,7 @@ fun ComposeScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showTemplatesDialog = false }) {
-                    Text("Schließen")
+                    Text(stringResource(R.string.common_close))
                 }
             }
         )

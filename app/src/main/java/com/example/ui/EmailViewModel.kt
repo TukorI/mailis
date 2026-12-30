@@ -3,8 +3,10 @@ package com.example.ui
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.AccountEntity
 import com.example.data.AppPreferences
 import com.example.data.AttachmentItem
@@ -13,6 +15,7 @@ import com.example.data.MailisSettings
 import com.example.data.MessageEntity
 import com.example.data.SwipeAction
 import com.example.data.TemplateEntity
+import com.example.data.ThemeMode
 import com.example.util.CredentialStore
 import com.example.util.ImapAuth
 import com.example.util.MarkdownFormatter
@@ -49,7 +52,7 @@ data class PendingAccountSetup(
     val imapPort: Int = 993,
     val smtpHost: String = "smtp.office365.com",
     val smtpPort: Int = 587,
-    val signature: String = "--\nGesendet mit Mailis",
+    val signature: String = "",
     val signatureEnabled: Boolean = true
 )
 
@@ -65,6 +68,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = EmailRepository(application)
     private val prefs = AppPreferences(application)
     private val credentialStore = CredentialStore(application)
+    private val oauthSetupPrefs = application.getSharedPreferences("mailis_oauth_setup", Context.MODE_PRIVATE)
 
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
@@ -72,7 +76,10 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
     private val _oauthState = MutableStateFlow<OAuthUiState>(OAuthUiState.Idle)
     val oauthState: StateFlow<OAuthUiState> = _oauthState.asStateFlow()
 
-    private var pendingSetup: PendingAccountSetup? = null
+    private val _hasMoreMessages = MutableStateFlow(false)
+    val hasMoreMessages: StateFlow<Boolean> = _hasMoreMessages.asStateFlow()
+
+    private val folderFetchLimits = mutableMapOf<String, Int>()
 
     val accounts: StateFlow<List<AccountEntity>> = repository.accounts
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -86,6 +93,9 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
     val settings: StateFlow<MailisSettings> = prefs.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, MailisSettings())
 
+    private fun str(@StringRes resId: Int, vararg args: Any): String =
+        getApplication<Application>().getString(resId, *args)
+
     init {
         viewModelScope.launch {
             repository.seedDefaultTemplatesIfEmpty()
@@ -94,8 +104,8 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleDarkMode(enabled: Boolean) {
-        viewModelScope.launch { prefs.setDarkMode(enabled) }
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { prefs.setThemeMode(mode) }
     }
 
     fun toggleUnifiedInbox(enabled: Boolean) {
@@ -117,9 +127,15 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             return Result.success(Unit)
         }
         val validated = UrlValidator.validateHttpsUrl(trimmed)
-        return validated.map { validUrl ->
-            prefs.setTranslatorEndpoint(validUrl.toString())
+        if (validated.isFailure) {
+            return Result.failure(validated.exceptionOrNull() ?: IllegalArgumentException(str(R.string.settings_translator_invalid)))
         }
+        val validUrl = validated.getOrThrow()
+        if (TranslatorClient.isBlockedPublicHost(validUrl.host)) {
+            return Result.failure(IllegalArgumentException(str(R.string.settings_translator_public_blocked)))
+        }
+        prefs.setTranslatorEndpoint(validUrl.toString())
+        return Result.success(Unit)
     }
 
     fun getMessagesForFolder(accountId: Long, folder: String, unified: Boolean): Flow<List<MessageEntity>> {
@@ -134,10 +150,6 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun updateAccount(account: AccountEntity) = repository.updateAccount(account)
 
-    suspend fun setSignatureEnabled(account: AccountEntity, enabled: Boolean) {
-        repository.updateAccount(account.copy(signatureEnabled = enabled))
-    }
-
     fun clearSyncState() {
         _syncState.value = SyncState.Idle
     }
@@ -146,13 +158,21 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         _oauthState.value = OAuthUiState.Idle
     }
 
+    fun resetHasMoreHint() {
+        _hasMoreMessages.value = false
+    }
+
     fun startMicrosoftOAuth(
         context: Context,
         loginHint: String? = null,
         targetAccountId: Long? = null,
         setup: PendingAccountSetup? = null
     ) {
-        pendingSetup = setup
+        if (setup != null) {
+            savePendingSetup(setup)
+        } else {
+            clearPendingSetup()
+        }
         _oauthState.value = OAuthUiState.WaitingForBrowser
         val launched = MicrosoftOAuthManager.launchSignIn(
             context = context,
@@ -161,7 +181,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         )
         launched.onFailure { err ->
             _oauthState.value = OAuthUiState.Error(
-                err.localizedMessage ?: "Browser für die Microsoft-Anmeldung konnte nicht geöffnet werden."
+                err.localizedMessage ?: str(R.string.error_oauth_browser)
             )
         }
     }
@@ -170,10 +190,10 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         if (!MicrosoftOAuthManager.isOAuthRedirect(uri)) return
         _oauthState.value = OAuthUiState.Exchanging
         viewModelScope.launch {
-            val result = MicrosoftOAuthManager.handleRedirectUri(uri)
+            val result = MicrosoftOAuthManager.handleRedirectUri(getApplication(), uri)
             result.onFailure { err ->
                 _oauthState.value = OAuthUiState.Error(
-                    err.localizedMessage ?: "Microsoft-Anmeldung fehlgeschlagen."
+                    err.localizedMessage ?: str(R.string.error_oauth_failed)
                 )
                 return@launch
             }
@@ -184,7 +204,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             if (targetAccountId != null) {
                 val existing = currentAccounts.find { it.id == targetAccountId }
                 if (existing == null) {
-                    _oauthState.value = OAuthUiState.Error("Konto wurde nicht gefunden.")
+                    _oauthState.value = OAuthUiState.Error(str(R.string.error_account_not_found))
                     return@launch
                 }
                 val imapCheck = RealImapClient.verifyLogin(
@@ -195,13 +215,13 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 if (imapCheck.isFailure) {
                     _oauthState.value = OAuthUiState.Error(
-                        imapCheck.exceptionOrNull()?.localizedMessage ?: "IMAP-XOAUTH2-Anmeldung abgelehnt."
+                        imapCheck.exceptionOrNull()?.localizedMessage ?: str(R.string.error_imap_xoauth_rejected)
                     )
                     return@launch
                 }
                 val saved = credentialStore.saveOAuthTokens(existing.id, tokens)
                 if (!saved) {
-                    _oauthState.value = OAuthUiState.Error("Token konnte nicht sicher im Android Keystore gespeichert werden.")
+                    _oauthState.value = OAuthUiState.Error(str(R.string.error_keystore_token_save))
                     return@launch
                 }
                 val updated = existing.copy(
@@ -212,11 +232,12 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                 _oauthState.value = OAuthUiState.Completed(existing.id, isNewAccount = false)
                 syncScope(updated, "INBOX", unified = false)
             } else {
-                val setup = pendingSetup ?: PendingAccountSetup()
-                pendingSetup = null
-                val resolvedEmail = setup.email.trim().ifBlank { tokens.idTokenEmail.orEmpty().trim() }
+                val setup = consumePendingSetup()
+                    ?: PendingAccountSetup(signature = str(R.string.default_signature))
+                val resolvedEmail = tokens.idTokenEmail?.trim()?.takeIf { it.isNotBlank() }
+                    ?: setup.email.trim()
                 if (resolvedEmail.isBlank()) {
-                    _oauthState.value = OAuthUiState.Error("Keine E-Mail-Adresse von Microsoft erhalten. Bitte E-Mail eingeben.")
+                    _oauthState.value = OAuthUiState.Error(str(R.string.error_oauth_no_email))
                     return@launch
                 }
                 val imapCheck = RealImapClient.verifyLogin(
@@ -227,7 +248,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 if (imapCheck.isFailure) {
                     _oauthState.value = OAuthUiState.Error(
-                        imapCheck.exceptionOrNull()?.localizedMessage ?: "IMAP-XOAUTH2-Anmeldung abgelehnt."
+                        imapCheck.exceptionOrNull()?.localizedMessage ?: str(R.string.error_imap_xoauth_rejected)
                     )
                     return@launch
                 }
@@ -243,7 +264,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                         imapPort = setup.imapPort,
                         smtpHost = setup.smtpHost,
                         smtpPort = setup.smtpPort,
-                        signature = setup.signature,
+                        signature = setup.signature.ifBlank { str(R.string.default_signature) },
                         signatureEnabled = setup.signatureEnabled,
                         authType = AccountEntity.AUTH_OAUTH2_MICROSOFT,
                         isAuthenticated = true
@@ -255,15 +276,13 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                         providerName = setup.providerName,
                         displayName = resolvedName,
                         email = resolvedEmail,
-                        serverName = setup.imapHost,
                         imapHost = setup.imapHost,
                         imapPort = setup.imapPort,
                         smtpHost = setup.smtpHost,
                         smtpPort = setup.smtpPort,
-                        signature = setup.signature,
+                        signature = setup.signature.ifBlank { str(R.string.default_signature) },
                         signatureEnabled = setup.signatureEnabled,
                         isAuthenticated = true,
-                        isDefault = currentAccounts.isEmpty(),
                         authType = AccountEntity.AUTH_OAUTH2_MICROSOFT
                     )
                     repository.insertAccount(account)
@@ -274,7 +293,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                     if (storedAccount != null) {
                         repository.updateAccount(storedAccount.copy(isAuthenticated = false))
                     }
-                    _oauthState.value = OAuthUiState.Error("Token konnte nicht sicher im Android Keystore gespeichert werden.")
+                    _oauthState.value = OAuthUiState.Error(str(R.string.error_keystore_token_save))
                     return@launch
                 }
                 val finalAccount = repository.accounts.first().find { it.id == accountId }
@@ -302,6 +321,13 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         val trimmedImap = imapHost.trim()
         val trimmedSmtp = smtpHost.trim()
 
+        val currentAccounts = repository.accounts.first()
+        if (currentAccounts.any { it.email.equals(trimmedEmail, ignoreCase = true) }) {
+            return Result.failure(
+                IllegalStateException(str(R.string.setup_error_duplicate_account, trimmedEmail))
+            )
+        }
+
         val loginCheck = RealImapClient.verifyLogin(
             rawHost = trimmedImap,
             port = imapPort,
@@ -311,48 +337,25 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         if (loginCheck.isFailure) {
             return Result.failure(
                 loginCheck.exceptionOrNull()
-                    ?: IllegalStateException("Anmeldung beim Server fehlgeschlagen.")
+                    ?: IllegalStateException(str(R.string.error_server_login_failed))
             )
         }
 
-        val currentAccounts = repository.accounts.first()
         val resolvedName = displayName.trim().ifBlank { deriveDisplayName(trimmedEmail) }
-        val existingAccount = currentAccounts.find { it.email.equals(trimmedEmail, ignoreCase = true) }
-
-        val targetId = if (existingAccount != null) {
-            val updated = existingAccount.copy(
-                providerName = providerName,
-                displayName = resolvedName,
-                serverName = trimmedImap,
-                imapHost = trimmedImap,
-                imapPort = imapPort,
-                smtpHost = trimmedSmtp,
-                smtpPort = smtpPort,
-                signature = signature,
-                signatureEnabled = signatureEnabled,
-                authType = AccountEntity.AUTH_PASSWORD,
-                isAuthenticated = true
-            )
-            repository.updateAccount(updated)
-            existingAccount.id
-        } else {
-            val account = AccountEntity(
-                providerName = providerName,
-                displayName = resolvedName,
-                email = trimmedEmail,
-                serverName = trimmedImap,
-                imapHost = trimmedImap,
-                imapPort = imapPort,
-                smtpHost = trimmedSmtp,
-                smtpPort = smtpPort,
-                signature = signature,
-                signatureEnabled = signatureEnabled,
-                isAuthenticated = true,
-                isDefault = currentAccounts.isEmpty(),
-                authType = AccountEntity.AUTH_PASSWORD
-            )
-            repository.insertAccount(account)
-        }
+        val account = AccountEntity(
+            providerName = providerName,
+            displayName = resolvedName,
+            email = trimmedEmail,
+            imapHost = trimmedImap,
+            imapPort = imapPort,
+            smtpHost = trimmedSmtp,
+            smtpPort = smtpPort,
+            signature = signature,
+            signatureEnabled = signatureEnabled,
+            isAuthenticated = true,
+            authType = AccountEntity.AUTH_PASSWORD
+        )
+        val targetId = repository.insertAccount(account)
 
         val saved = credentialStore.savePassword(targetId, password)
         if (!saved) {
@@ -361,7 +364,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                 repository.updateAccount(stored.copy(isAuthenticated = false))
             }
             return Result.failure(
-                IllegalStateException("Passwort konnte nicht sicher im Android Keystore gespeichert werden.")
+                IllegalStateException(str(R.string.error_keystore_password_save))
             )
         }
 
@@ -374,6 +377,14 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         return Result.success(targetId)
     }
 
+    fun loadOlderMessages(activeAccount: AccountEntity, folder: String, unified: Boolean) {
+        if (_syncState.value is SyncState.Syncing) return
+        val key = scopeKey(activeAccount.id, folder, unified)
+        val nextLimit = ((folderFetchLimits[key] ?: RealImapClient.DEFAULT_FETCH_LIMIT) + 25).coerceAtMost(200)
+        folderFetchLimits[key] = nextLimit
+        syncScope(activeAccount, folder, unified)
+    }
+
     fun syncScope(
         activeAccount: AccountEntity,
         folder: String = "INBOX",
@@ -381,28 +392,33 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         passwordOverride: String? = null
     ) {
         if (_syncState.value is SyncState.Syncing) return
+        val limitKey = scopeKey(activeAccount.id, folder, unified)
+        val fetchLimit = folderFetchLimits[limitKey] ?: RealImapClient.DEFAULT_FETCH_LIMIT
+
         viewModelScope.launch {
             _syncState.value = SyncState.Syncing
             val allAccounts = repository.accounts.first()
             val targets = if (unified && passwordOverride == null && allAccounts.size > 1) {
-                listOf(activeAccount) + allAccounts.filter { it.id != activeAccount.id && it.isAuthenticated }
+                listOf(activeAccount) + allAccounts.filter { it.id != activeAccount.id }
             } else {
                 listOf(activeAccount)
             }
 
             var totalNew = 0
             var totalFetched = 0
+            var anyMore = false
             var anySucceeded = false
             var firstNeedsPassword: SyncState.NeedsPassword? = null
             var firstError: SyncState.Error? = null
 
             for ((index, target) in targets.withIndex()) {
                 val override = if (index == 0) passwordOverride else null
-                when (val outcome = syncSingleAccount(target, folder, override)) {
+                when (val outcome = syncSingleAccount(target, folder, override, fetchLimit)) {
                     is SingleSyncOutcome.Success -> {
                         anySucceeded = true
                         totalNew += outcome.newMessages
                         totalFetched += outcome.totalFetched
+                        if (outcome.hasMore) anyMore = true
                     }
                     is SingleSyncOutcome.NeedsPassword -> {
                         if (firstNeedsPassword == null) {
@@ -417,9 +433,9 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            _hasMoreMessages.value = anyMore
             _syncState.value = when {
-                firstNeedsPassword != null && !anySucceeded -> firstNeedsPassword
-                firstNeedsPassword != null && targets.first().id == firstNeedsPassword.accountId -> firstNeedsPassword
+                firstNeedsPassword != null -> firstNeedsPassword
                 anySucceeded -> SyncState.Success(newMessages = totalNew, totalFetched = totalFetched)
                 firstError != null -> firstError
                 else -> SyncState.Idle
@@ -427,8 +443,11 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun scopeKey(accountId: Long, folder: String, unified: Boolean): String =
+        if (unified) "UNIFIED:$folder" else "$accountId:$folder"
+
     private sealed class SingleSyncOutcome {
-        data class Success(val newMessages: Int, val totalFetched: Int) : SingleSyncOutcome()
+        data class Success(val newMessages: Int, val totalFetched: Int, val hasMore: Boolean) : SingleSyncOutcome()
         data class NeedsPassword(val message: String) : SingleSyncOutcome()
         data class Error(val message: String) : SingleSyncOutcome()
     }
@@ -436,13 +455,14 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun syncSingleAccount(
         account: AccountEntity,
         folder: String,
-        passwordOverride: String?
+        passwordOverride: String?,
+        fetchLimit: Int
     ): SingleSyncOutcome {
         val auth: ImapAuth = if (passwordOverride != null) {
             ImapAuth.Password(passwordOverride)
         } else {
             resolveAuthForAccount(account).getOrElse { err ->
-                val msg = err.localizedMessage ?: "Anmeldung erforderlich."
+                val msg = err.localizedMessage ?: str(R.string.error_auth_required)
                 return if (msg.contains("Keystore", ignoreCase = true)) {
                     SingleSyncOutcome.Error(msg)
                 } else {
@@ -456,16 +476,31 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             port = account.imapPort,
             email = account.email,
             auth = auth,
-            logicalFolder = folder
+            logicalFolder = folder,
+            fetchLimit = fetchLimit
         )
 
         return result.fold(
-            onSuccess = { fetchedList ->
+            onSuccess = { fetchResult ->
                 if (passwordOverride != null) {
                     credentialStore.savePassword(account.id, passwordOverride)
                 }
                 if (!account.isAuthenticated) {
                     repository.updateAccount(account.copy(isAuthenticated = true))
+                }
+
+                val fetchedList = fetchResult.emails
+                if (fetchResult.mailboxExists) {
+                    val serverUids = fetchedList.map { it.serverUid }.toSet()
+                    val minUid = if (fetchResult.fetchedFromStart) null else serverUids.minOrNull()
+                    if (fetchResult.totalOnServer == 0 || fetchResult.fetchedFromStart || minUid != null) {
+                        repository.deleteMissingServerMessages(
+                            accountId = account.id,
+                            folder = folder,
+                            serverUids = serverUids,
+                            minServerUid = minUid
+                        )
+                    }
                 }
 
                 var newCount = 0
@@ -478,6 +513,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                             subject = item.subject,
                             timestamp = item.timestamp
                         )
+                    val encodedAttachments = AttachmentItem.encodeList(item.attachments)
                     if (existing == null) {
                         repository.insertMessage(
                             MessageEntity(
@@ -492,33 +528,52 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                                 isRead = item.isRead,
                                 isStarred = item.isStarred,
                                 hasAttachments = item.hasAttachments,
+                                attachmentName = encodedAttachments,
+                                requestReadReceipt = item.requestReadReceipt,
                                 serverUid = item.serverUid,
                                 bodyHtml = item.bodyHtml
                             )
                         )
                         newCount++
-                    } else if (existing.serverUid != item.serverUid ||
-                        existing.isRead != item.isRead ||
-                        existing.isStarred != item.isStarred ||
-                        (existing.bodyHtml.isNullOrBlank() && !item.bodyHtml.isNullOrBlank()) ||
-                        existing.body != item.body
-                    ) {
-                        repository.updateMessage(
-                            existing.copy(
-                                serverUid = item.serverUid,
-                                isRead = item.isRead,
-                                isStarred = item.isStarred,
-                                body = item.body,
-                                bodyHtml = item.bodyHtml ?: existing.bodyHtml
+                    } else {
+                        val isNewerLocalDraft = existing.folder == "DRAFTS" && existing.timestamp > item.timestamp + 60_000L
+                        val nextAttachments = existing.attachmentName ?: encodedAttachments
+                        val nextReceipt = existing.requestReadReceipt || item.requestReadReceipt
+                        val needsUpdate = existing.serverUid != item.serverUid ||
+                            existing.isRead != item.isRead ||
+                            existing.isStarred != item.isStarred ||
+                            existing.attachmentName != nextAttachments ||
+                            existing.requestReadReceipt != nextReceipt ||
+                            (!isNewerLocalDraft && (
+                                (existing.bodyHtml.isNullOrBlank() && !item.bodyHtml.isNullOrBlank()) ||
+                                    existing.body != item.body
+                                ))
+                        if (needsUpdate) {
+                            repository.updateMessage(
+                                existing.copy(
+                                    serverUid = item.serverUid,
+                                    isRead = item.isRead,
+                                    isStarred = item.isStarred,
+                                    hasAttachments = existing.hasAttachments || item.hasAttachments,
+                                    attachmentName = nextAttachments,
+                                    requestReadReceipt = nextReceipt,
+                                    body = if (isNewerLocalDraft) existing.body else item.body,
+                                    bodyHtml = if (isNewerLocalDraft) existing.bodyHtml else (item.bodyHtml ?: existing.bodyHtml)
+                                )
                             )
-                        )
+                        }
                     }
                 }
-                SingleSyncOutcome.Success(newMessages = newCount, totalFetched = fetchedList.size)
+                SingleSyncOutcome.Success(
+                    newMessages = newCount,
+                    totalFetched = fetchedList.size,
+                    hasMore = fetchResult.mailboxExists && !fetchResult.fetchedFromStart
+                )
             },
             onFailure = { err ->
-                val msg = err.localizedMessage ?: "Abruf vom Server fehlgeschlagen."
+                val msg = err.localizedMessage ?: str(R.string.error_fetch_failed)
                 if (msg.contains("Anmeldung fehlgeschlagen", ignoreCase = true) ||
+                    msg.contains("Sign-in failed", ignoreCase = true) ||
                     msg.contains("OAuth2", ignoreCase = true)
                 ) {
                     repository.updateAccount(account.copy(isAuthenticated = false))
@@ -548,7 +603,9 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
 
         val updated = message.copy(
             body = fetched.body,
-            bodyHtml = fetched.bodyHtml ?: message.bodyHtml
+            bodyHtml = fetched.bodyHtml ?: message.bodyHtml,
+            attachmentName = message.attachmentName ?: AttachmentItem.encodeList(fetched.attachments),
+            requestReadReceipt = message.requestReadReceipt || fetched.requestReadReceipt
         )
         if (updated != message) {
             repository.updateMessage(updated)
@@ -564,7 +621,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                     repository.updateAccount(account.copy(isAuthenticated = false))
                 }
                 return Result.failure(
-                    IllegalStateException("Bitte zuerst mit Microsoft (OAuth2) anmelden.")
+                    IllegalStateException(str(R.string.error_oauth_required, account.email))
                 )
             }
             val now = System.currentTimeMillis()
@@ -573,13 +630,13 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                 if (refreshed.isFailure) {
                     repository.updateAccount(account.copy(isAuthenticated = false))
                     return Result.failure(
-                        IllegalStateException("Microsoft-Sitzung abgelaufen. Bitte erneut anmelden.")
+                        IllegalStateException(str(R.string.error_oauth_expired, account.email))
                     )
                 }
                 tokens = refreshed.getOrThrow()
                 if (!credentialStore.saveOAuthTokens(account.id, tokens)) {
                     return Result.failure(
-                        IllegalStateException("Aktualisiertes OAuth2-Token konnte nicht im Android Keystore gespeichert werden.")
+                        IllegalStateException(str(R.string.error_keystore_token_refresh))
                     )
                 }
             }
@@ -591,7 +648,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                     repository.updateAccount(account.copy(isAuthenticated = false))
                 }
                 Result.failure(
-                    IllegalStateException("Nicht angemeldet. Bitte Passwort für ${account.email} eingeben.")
+                    IllegalStateException(str(R.string.error_password_missing, account.email))
                 )
             } else {
                 Result.success(ImapAuth.Password(password))
@@ -606,12 +663,13 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         body: String,
         attachments: List<AttachmentItem> = emptyList(),
         requestReadReceipt: Boolean = false,
+        includeSignature: Boolean = account.signatureEnabled,
         asDraft: Boolean = false,
         draftId: Long = -1L
     ): Result<Unit> {
         val cleanRecipient = recipient.trim()
-        val resolvedSubject = subject.trim().ifBlank { "(Kein Betreff)" }
-        val finalBody = if (!asDraft && account.signatureEnabled && account.signature.isNotBlank()) {
+        val resolvedSubject = subject.trim().ifBlank { str(R.string.common_no_subject) }
+        val finalBody = if (!asDraft && includeSignature && account.signature.isNotBlank()) {
             "$body\n\n${account.signature}"
         } else {
             body
@@ -631,7 +689,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             if (authResult.isFailure) {
                 return Result.failure(
                     authResult.exceptionOrNull()
-                        ?: IllegalStateException("Konto ist nicht angemeldet.")
+                        ?: IllegalStateException(str(R.string.error_account_not_signed_in))
                 )
             }
             val smtpResult = RealSmtpClient.sendEmail(
@@ -650,7 +708,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             if (smtpResult.isFailure) {
                 return Result.failure(
                     smtpResult.exceptionOrNull()
-                        ?: IllegalStateException("SMTP-Versand fehlgeschlagen.")
+                        ?: IllegalStateException(str(R.string.error_smtp_send_failed))
                 )
             }
             if (draftId > 0L) {
@@ -658,11 +716,12 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        val existingDraft = if (asDraft && draftId > 0L) repository.getMessageById(draftId) else null
         val msg = MessageEntity(
             id = if (asDraft && draftId > 0L) draftId else 0L,
             accountId = account.id,
             folder = if (asDraft) "DRAFTS" else "SENT",
-            senderName = "Ich",
+            senderName = str(R.string.common_me),
             senderEmail = account.email,
             recipient = cleanRecipient,
             subject = resolvedSubject,
@@ -672,6 +731,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             hasAttachments = attachments.isNotEmpty(),
             attachmentName = AttachmentItem.encodeList(attachments),
             requestReadReceipt = requestReadReceipt,
+            serverUid = existingDraft?.serverUid,
             bodyHtml = htmlBody
         )
         if (asDraft && draftId > 0L) {
@@ -685,23 +745,36 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun readSmtpAttachments(items: List<AttachmentItem>): Result<List<SmtpAttachment>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val resolver = getApplication<Application>().contentResolver
+                val app = getApplication<Application>()
+                val resolver = app.contentResolver
+                val ownPackage = app.packageName
                 var totalBytes = 0L
                 val maxTotalBytes = 15L * 1024L * 1024L
+                val buffer = ByteArray(8192)
                 items.map { item ->
                     val uri = runCatching { Uri.parse(item.uriString) }.getOrNull()
-                        ?: throw IllegalStateException("Anhang \"${item.name}\" hat keinen gültigen Dateipfad.")
-                    val bytes = resolver.openInputStream(uri)?.use { stream ->
-                        stream.readBytes()
-                    } ?: throw IllegalStateException("Anhang \"${item.name}\" konnte nicht gelesen werden.")
-                    totalBytes += bytes.size
-                    if (totalBytes > maxTotalBytes) {
-                        throw IllegalStateException("Anhänge überschreiten das Gesamtlimit von 15 MB.")
+                        ?: throw IllegalStateException(str(R.string.error_attachment_invalid_uri, item.name))
+                    if (!uri.scheme.equals("content", ignoreCase = true) ||
+                        uri.authority.orEmpty().startsWith(ownPackage, ignoreCase = true)
+                    ) {
+                        throw IllegalStateException(str(R.string.error_attachment_invalid_uri, item.name))
                     }
+                    val out = java.io.ByteArrayOutputStream()
+                    resolver.openInputStream(uri)?.use { stream ->
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read <= 0) break
+                            totalBytes += read
+                            if (totalBytes > maxTotalBytes) {
+                                throw IllegalStateException(str(R.string.error_attachment_too_large))
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                    } ?: throw IllegalStateException(str(R.string.error_attachment_unreadable, item.name))
                     SmtpAttachment(
                         filename = item.name,
                         mimeType = item.mimeType,
-                        bytes = bytes
+                        bytes = out.toByteArray()
                     )
                 }
             }
@@ -760,7 +833,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         _syncState.value = SyncState.Error(
                             remoteResult.exceptionOrNull()?.localizedMessage
-                                ?: "Änderung konnte nicht mit dem IMAP-Server synchronisiert werden."
+                                ?: str(R.string.error_imap_sync_change)
                         )
                     }
                 }
@@ -825,18 +898,19 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun confirmReadReceipt(message: MessageEntity, account: AccountEntity?): Result<Unit> {
         if (account == null) {
-            return Result.failure(IllegalStateException("Kein passendes Konto zum Senden gefunden."))
+            return Result.failure(IllegalStateException(str(R.string.error_receipt_no_account)))
         }
         val auth = resolveAuthForAccount(account).getOrElse { return Result.failure(it) }
-        val receiptSubject = "Lesebestätigung: ${message.subject}"
-        val receiptBody = "Die Nachricht \"${message.subject}\" wurde von ${account.email} geöffnet."
+        val receiptTarget = extractAddress(message.senderEmail)
+        val receiptSubject = str(R.string.receipt_subject_prefix, message.subject)
+        val receiptBody = str(R.string.receipt_body, message.subject, account.email)
 
         val sendResult = RealSmtpClient.sendEmail(
             rawHost = account.smtpHost,
             port = account.smtpPort,
             fromEmail = account.email,
             fromName = account.displayName.ifBlank { deriveDisplayName(account.email) },
-            toEmail = message.senderEmail,
+            toEmail = receiptTarget,
             subject = receiptSubject,
             body = receiptBody,
             auth = auth
@@ -844,7 +918,7 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         if (sendResult.isFailure) {
             return Result.failure(
                 sendResult.exceptionOrNull()
-                    ?: IllegalStateException("Lesebestätigung konnte nicht per SMTP gesendet werden.")
+                    ?: IllegalStateException(str(R.string.error_receipt_send_failed))
             )
         }
 
@@ -853,9 +927,9 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
             MessageEntity(
                 accountId = account.id,
                 folder = "SENT",
-                senderName = "Ich",
+                senderName = str(R.string.common_me),
                 senderEmail = account.email,
-                recipient = message.senderEmail,
+                recipient = receiptTarget,
                 subject = receiptSubject,
                 body = receiptBody,
                 isRead = true
@@ -878,6 +952,48 @@ class EmailViewModel(application: Application) : AndroidViewModel(application) {
         credentialStore.deletePassword(id)
         repository.deleteAccount(id)
         _syncState.value = SyncState.Idle
+    }
+
+    private fun savePendingSetup(setup: PendingAccountSetup) {
+        oauthSetupPrefs.edit()
+            .putString("provider", setup.providerName)
+            .putString("display_name", setup.displayName)
+            .putString("email", setup.email)
+            .putString("imap_host", setup.imapHost)
+            .putInt("imap_port", setup.imapPort)
+            .putString("smtp_host", setup.smtpHost)
+            .putInt("smtp_port", setup.smtpPort)
+            .putString("signature", setup.signature)
+            .putBoolean("sig_enabled", setup.signatureEnabled)
+            .putBoolean("has_setup", true)
+            .apply()
+    }
+
+    private fun consumePendingSetup(): PendingAccountSetup? {
+        if (!oauthSetupPrefs.getBoolean("has_setup", false)) return null
+        val setup = PendingAccountSetup(
+            providerName = oauthSetupPrefs.getString("provider", "Outlook").orEmpty(),
+            displayName = oauthSetupPrefs.getString("display_name", "").orEmpty(),
+            email = oauthSetupPrefs.getString("email", "").orEmpty(),
+            imapHost = oauthSetupPrefs.getString("imap_host", "outlook.office365.com").orEmpty(),
+            imapPort = oauthSetupPrefs.getInt("imap_port", 993),
+            smtpHost = oauthSetupPrefs.getString("smtp_host", "smtp.office365.com").orEmpty(),
+            smtpPort = oauthSetupPrefs.getInt("smtp_port", 587),
+            signature = oauthSetupPrefs.getString("signature", "").orEmpty(),
+            signatureEnabled = oauthSetupPrefs.getBoolean("sig_enabled", true)
+        )
+        clearPendingSetup()
+        return setup
+    }
+
+    private fun clearPendingSetup() {
+        oauthSetupPrefs.edit().clear().apply()
+    }
+
+    private fun extractAddress(raw: String): String {
+        val trimmed = raw.trim()
+        val angle = Regex("<([^>]+)>").find(trimmed)?.groupValues?.getOrNull(1)
+        return (angle ?: trimmed).trim()
     }
 
     private fun deriveDisplayName(email: String): String =

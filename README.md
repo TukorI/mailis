@@ -1,56 +1,58 @@
 # Mailis ✉️🔒
 
-> **100% Open Source, privacy-focused, minimalist email client for Android — real TLS IMAP & SMTP, Microsoft OAuth2 (PKCE), sandboxed HTML rendering, local AES-256-GCM encryption, and zero tracking.**
+**[Deutsch](README.md)** · **[English](README.en.md)**
 
-[![F-Droid Ready](https://img.shields.io/badge/F-Droid-ready-blue.svg)](FDROID_PREPARATION.md)
-[![IzzyOnDroid](https://img.shields.io/badge/IzzyOnDroid-compatible-green.svg)](FDROID_PREPARATION.md)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+> **100 % quelloffene, datenschutzfreundliche und schlichte E-Mail-App für Android — echtes TLS-IMAP & SMTP, Microsoft-OAuth2 (PKCE), abgeschottete HTML-Ansicht, lokale AES-256-GCM-Verschlüsselung und null Tracking.**
+
+[![F-Droid bereit](https://img.shields.io/badge/F--Droid-bereit-blue.svg)](FDROID_PREPARATION.md)
+[![IzzyOnDroid](https://img.shields.io/badge/IzzyOnDroid-kompatibel-green.svg)](FDROID_PREPARATION.md)
+[![Lizenz: GPL v3](https://img.shields.io/badge/Lizenz-GPLv3-blue.svg)](LICENSE)
 [![Kotlin Compose](https://img.shields.io/badge/Jetpack-Compose-orange.svg)](https://developer.android.com/jetpack/compose)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-tukori-FFDD00?logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/tukori)
 
 ---
 
-## 📸 Screenshots
+## 📸 Bildschirmfotos
 
-| Posteingang (Dark Mode) | HTML-Ansicht & Bildschutz | E-Mail verfassen | Postfächer & Navigation |
+| Posteingang (Dunkelmodus) | HTML-Ansicht & Bildschutz | E-Mail verfassen | Postfächer & Navigation |
 | :---: | :---: | :---: | :---: |
-| ![Inbox](fastlane/metadata/android/de-DE/images/phoneScreenshots/1.png) | ![Detail](fastlane/metadata/android/de-DE/images/phoneScreenshots/2.png) | ![Compose](fastlane/metadata/android/de-DE/images/phoneScreenshots/3.png) | ![Mailboxes](fastlane/metadata/android/de-DE/images/phoneScreenshots/4.png) |
+| ![Posteingang](fastlane/metadata/android/de-DE/images/phoneScreenshots/1.png) | ![Detailansicht](fastlane/metadata/android/de-DE/images/phoneScreenshots/2.png) | ![Verfassen](fastlane/metadata/android/de-DE/images/phoneScreenshots/3.png) | ![Postfächer](fastlane/metadata/android/de-DE/images/phoneScreenshots/4.png) |
 
 ---
 
-## ✨ Features
+## ✨ Funktionen
 
-Mailis combines a clean, minimalist interface with strict local-first privacy on Android — **without Firebase, without Google Play Services, without ads, and without tracking**.
+Mailis verbindet eine ruhige, schlichte Oberfläche mit striktem lokalem Datenschutz auf Android — **ohne Firebase, ohne Google Play Services, ohne Werbung und ohne Tracking**. Beide Sprachen (**Deutsch als Hauptsprache** sowie **Englisch**) werden vollständig unterstützt.
 
-1. **Real TLS IMAP & SMTP Engine:** Direct TLS (993/465) and STARTTLS (587) connections with strict SNI, TLS certificate hostname verification, private/loopback IP blocking, and full IMAP folder/flag synchronization (`\Seen`, `\Flagged`, `UID MOVE`/`COPY`+`EXPUNGE`).
-2. **Microsoft / Outlook OAuth2 (PKCE):** Pure-FLOSS OAuth 2.0 Authorization Code + PKCE (`S256`) login via system browser and `XOAUTH2` for both IMAP and SMTP.
-3. **Provider Presets:** Quick setup for Outlook (OAuth2), GMX, Gmail & iCloud (via app password), mailbox.org, Posteo, and custom IMAP/SMTP servers (editable IMAP/SMTP ports).
-4. **Sandboxed HTML Mail Viewer:** Renders HTML emails inside a JavaScript-disabled WebView with strict Content Security Policy (CSP) and default blocking of external tracking images (one-tap *"Bilder laden"*).
-5. **Local Keystore Encryption:** Encrypts cached message bodies, OAuth tokens, and passwords locally using Android Keystore (`AES-256-GCM`). Cloud backup & device transfer are disabled (`allowBackup="false"`).
-6. **Multi-Account & Unified Inbox:** Fast profile/account switcher, clean folder sidebar, and customizable left/right swipe gestures.
-7. **Markdown Composer, Attachments & Drafts:** Formatting toolbar with live preview, `multipart/alternative` HTML + plain-text sending, real MIME Base64 file/photo attachments via Storage Access Framework (`OpenMultipleDocuments`) & Android Photo Picker (`PickMultipleVisualMedia`), editable drafts, reusable templates, and toggleable signature.
-8. **Optional Self-Hosted Translation:** Hidden by default; optionally connect your own HTTPS LibreTranslate server in Settings without needing a paid API key.
-
----
-
-## 📱 Tech Stack & 100% FLOSS Dependencies
-
-All active dependencies in `app/build.gradle.kts` are open source (Apache 2.0 / FLOSS) with `dependenciesInfo { includeInApk = false; includeInBundle = false }`:
-
-- **Language & Build:** Kotlin, Android Gradle Plugin, KSP
-- **UI Framework:** Jetpack Compose, Material Design 3, Navigation Compose
-- **Local Storage:** Room Database & DataStore Preferences
-- **Async & Networking:** Kotlin Coroutines, OkHttp, Java `SSLSocket`
-- **Local Storage Crypto:** Android Keystore `AES-256-GCM` (`CryptoStorage.kt`, `CredentialStore.kt`)
-
-See [FDROID_PREPARATION.md](FDROID_PREPARATION.md) for the complete F-Droid & IzzyOnDroid submission guide.
+1. **Echtes TLS-IMAP & SMTP:** Direkte TLS- (993/465) und STARTTLS-Verbindungen (587) mit strikter SNI- und Zertifikatsprüfung, Blockierung privater/lokaler IP-Adressen sowie vollständiger Ordnersynchronisation (`\Seen`, `\Flagged`, `UID MOVE`/`COPY`+`EXPUNGE`).
+2. **Microsoft / Outlook OAuth2 (PKCE):** Rein quelloffene Anmeldung nach OAuth 2.0 Authorization Code + PKCE (`S256`) über den Systembrowser sowie `XOAUTH2` für IMAP und SMTP.
+3. **Anbieter-Vorlagen:** Schnelle Einrichtung für Outlook (OAuth2), GMX, Gmail & iCloud (per App-Passwort), mailbox.org, Posteo sowie beliebige eigene IMAP/SMTP-Server (inklusive editierbarer Ports).
+4. **Abgeschottete HTML-Ansicht:** Stellt HTML-E-Mails in einer WebView ohne JavaScript mit strenger Content Security Policy (CSP) dar; externe Bilder werden zum Schutz vor Tracking standardmäßig blockiert (Freigabe per Tipp auf *„Bilder laden“*).
+5. **Lokale Keystore-Verschlüsselung:** Verschlüsselt zwischengespeicherte Nachrichtentexte, Anmeldesitzungen und Passwörter lokal über den Android Keystore (`AES-256-GCM`). Cloud-Sicherung und Geräteübertragung sind deaktiviert (`allowBackup="false"`).
+6. **Mehrere Konten & Gemeinsamer Posteingang:** Schneller Kontowechsel über die Profilansicht, übersichtliche Postfach-Seitenleiste und anpassbare Wischgesten nach links und rechts.
+7. **Markdown-Editor, Anhänge & Entwürfe:** Formatierungsleiste mit Live-Vorschau, kombinierter HTML- und Reintext-Versand (`multipart/alternative`), echte MIME-Base64-Anhänge über den Android-Dokument- und Foto-Auswahldialog ohne Speicherberechtigungen, bearbeitbare Entwürfe, wiederverwendbare Vorlagen und umschaltbare Signatur.
+8. **Optionale eigene Übersetzung:** Standardmäßig ausgeblendet; in den Einstellungen lässt sich optional ein selbst gehosteter HTTPS-LibreTranslate-Server ohne kostenpflichtigen API-Schlüssel hinterlegen.
 
 ---
 
-## 🚀 Building & Testing
+## 📱 Technik & 100 % quelloffene Bibliotheken
+
+Alle eingebundenen Bibliotheken in `app/build.gradle.kts` sind quelloffen (Apache 2.0 / FLOSS), und Google-Metadaten im Paket sind deaktiviert (`dependenciesInfo { includeInApk = false; includeInBundle = false }`):
+
+- **Sprache & Build:** Kotlin, Android Gradle Plugin, KSP
+- **Oberfläche:** Jetpack Compose, Material Design 3, Navigation Compose
+- **Lokale Speicherung:** Room-Datenbank & DataStore-Einstellungen
+- **Netzwerk & Asynchronität:** Kotlin Coroutines, OkHttp, Java `SSLSocket`
+- **Lokale Verschlüsselung:** Android Keystore `AES-256-GCM` (`CryptoStorage.kt`, `CredentialStore.kt`)
+
+Hinweise zur Einreichung bei F-Droid und IzzyOnDroid findest du in [FDROID_PREPARATION.md](FDROID_PREPARATION.md).
+
+---
+
+## 🚀 Bauen & Testen
 
 ```bash
-git clone https://github.com/tukori/mailis.git
+git clone https://github.com/TukorI/mailis.git
 cd mailis
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
@@ -58,14 +60,14 @@ cd mailis
 
 ---
 
-## ☕ Unterstützen / Support
+## ☕ Unterstützen
 
-Mailis ist komplett kostenlos, werbefrei und 100 % Open Source. Wenn dir die App gefällt, kannst du die Weiterentwicklung freiwillig unterstützen:
+Mailis ist komplett kostenlos, werbefrei und zu 100 % Open Source. Wenn dir die App gefällt, kannst du die Weiterentwicklung freiwillig unterstützen:
 
 👉 **[Buy Me a Coffee – buymeacoffee.com/tukori](https://buymeacoffee.com/tukori)**
 
 ---
 
-## 📄 License
+## 📄 Lizenz
 
-Distributed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE) for details.
+Veröffentlicht unter der **GNU General Public License v3.0 (GPL-3.0)**. Details siehe [LICENSE](LICENSE).

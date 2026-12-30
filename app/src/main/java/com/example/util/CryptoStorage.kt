@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -12,7 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Hardware/Keystore-backed AES-256-GCM encryption for sensitive local Room fields
- * (message bodies & private PGP keys). 100% open-source Android SDK APIs (F-Droid safe).
+ * and credentials. 100% open-source Android SDK APIs (F-Droid safe).
  */
 object CryptoStorage {
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -21,6 +22,9 @@ object CryptoStorage {
     private const val PREFIX = "ENC_V1:"
     private const val GCM_TAG_LENGTH = 128
     private const val EXPECTED_IV_BYTES = 12
+
+    private fun tr(de: String, en: String): String =
+        if (Locale.getDefault().language.startsWith("de")) de else en
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -42,11 +46,6 @@ object CryptoStorage {
 
     fun isEncrypted(value: String): Boolean = value.startsWith(PREFIX)
 
-    fun isKeystoreAvailable(): Boolean = runCatching {
-        getOrCreateKey()
-        true
-    }.getOrDefault(false)
-
     fun encrypt(plainText: String): String {
         if (plainText.isEmpty() || isEncrypted(plainText)) return plainText
         return try {
@@ -62,20 +61,26 @@ object CryptoStorage {
         }
     }
 
-    fun decrypt(stored: String): String {
+    fun decryptOrNull(stored: String): String? {
         if (!isEncrypted(stored)) return stored
         return try {
             val payload = stored.removePrefix(PREFIX)
             val parts = payload.split(":", limit = 2)
-            if (parts.size != 2) return "[Beschädigter lokaler Eintrag]"
+            if (parts.size != 2) return null
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-            if (iv.size != EXPECTED_IV_BYTES) return "[Ungültiger IV im lokalen Eintrag]"
+            if (iv.size != EXPECTED_IV_BYTES) return null
             val cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_LENGTH, iv))
             String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
         } catch (_: Exception) {
-            "[Verschlüsselter lokaler Inhalt konnte nicht entschlüsselt werden]"
+            null
         }
     }
+
+    fun decrypt(stored: String): String =
+        decryptOrNull(stored) ?: tr(
+            "[Verschlüsselter lokaler Inhalt konnte nicht entschlüsselt werden]",
+            "[Encrypted local content could not be decrypted]"
+        )
 }

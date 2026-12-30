@@ -1,6 +1,245 @@
 <resources>
     <string name="app_name">Mailis</string>
+
+    <!-- Allgemein -->
+    <string name="common_back">Zurück</string>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_close">Schließen</string>
+    <string name="common_save">Speichern</string>
+    <string name="common_delete">Löschen</string>
+    <string name="common_edit">Bearbeiten</string>
+    <string name="common_remove">Entfernen</string>
+    <string name="common_sign_in">Anmelden</string>
+    <string name="common_selected">Ausgewählt</string>
+    <string name="common_active">Aktiv</string>
+    <string name="common_disabled">Deaktiviert</string>
+    <string name="common_activate">Aktivieren</string>
+    <string name="common_deactivate">Deaktivieren</string>
+    <string name="common_no_subject">(Kein Betreff)</string>
+    <string name="common_me">Ich</string>
+    <string name="common_unknown">Unbekannt</string>
+    <string name="common_no_readable_body">(Kein lesbarer Nachrichtentext)</string>
+
+    <!-- Ordner & Postfach -->
+    <string name="folder_inbox">Posteingang</string>
+    <string name="folder_sent">Gesendet</string>
+    <string name="folder_drafts">Entwürfe</string>
+    <string name="folder_archive">Archiv</string>
+    <string name="folder_trash">Papierkorb</string>
+    <string name="sidebar_title">Postfächer</string>
+    <string name="sidebar_templates">Vorlagen</string>
+    <string name="sidebar_settings">Einstellungen</string>
+
+    <!-- Posteingang -->
+    <string name="inbox_all_mailboxes">Alle Postfächer</string>
+    <string name="inbox_accounts_active">%1$d Konten aktiv</string>
+    <string name="inbox_folder_accounts">%1$s • %2$d Konten</string>
+    <string name="inbox_folder_not_signed_in">%1$s • Nicht angemeldet</string>
+    <string name="inbox_email_not_signed_in">%1$s • Nicht angemeldet</string>
+    <string name="inbox_open_drawer">Postfächer öffnen</string>
+    <string name="inbox_open_profile">Profil und Konten öffnen</string>
+    <string name="inbox_refresh">E-Mails abrufen</string>
+    <string name="inbox_settings">Einstellungen</string>
+    <string name="inbox_new_email">Neue E-Mail</string>
+    <string name="inbox_search_hint">Suchen…</string>
+    <string name="inbox_clear_search">Suche löschen</string>
+    <string name="inbox_microsoft_sign_in_short">Microsoft-Konto</string>
+    <string name="inbox_oauth_completing">Microsoft-Anmeldung wird abgeschlossen…</string>
+    <string name="inbox_new_messages">%1$d neue E-Mail(s) abgerufen.</string>
+    <string name="inbox_empty_folder">Keine Nachrichten in %1$s</string>
+    <string name="inbox_pull_to_refresh">Nach unten ziehen zum Aktualisieren</string>
+    <string name="inbox_pull_or_sign_in">Nach unten ziehen oder auf Anmelden tippen</string>
+    <string name="inbox_sign_in_now">Jetzt anmelden</string>
+    <string name="inbox_sign_in_microsoft">Mit Microsoft anmelden</string>
+    <string name="inbox_status_signed_in">Angemeldet</string>
+    <string name="inbox_status_signed_out">Nicht angemeldet</string>
+    <string name="inbox_profile_sign_in_provider">Jetzt bei %1$s anmelden</string>
+    <string name="inbox_profile_edit">Profil &amp; Signatur bearbeiten</string>
+    <string name="inbox_profile_add_account">Weiteres Konto hinzufügen</string>
+    <string name="inbox_login_dialog_title">Bei %1$s anmelden</string>
+    <string name="inbox_password_label">Passwort / App-Passwort</string>
+    <string name="inbox_to_recipient">An: %1$s</string>
+    <string name="inbox_no_recipient">(Kein Empfänger)</string>
+    <string name="inbox_attachment_desc">Anhang</string>
+    <string name="inbox_star_desc">Markieren</string>
+    <string name="inbox_load_older">Ältere Nachrichten laden</string>
+
+    <!-- Wischgesten -->
+    <string name="swipe_archive">Archivieren</string>
+    <string name="swipe_delete">Löschen</string>
+    <string name="swipe_toggle_read">Gelesen / Ungelesen</string>
+    <string name="swipe_star">Favorit</string>
+    <string name="swipe_none">Keine Aktion</string>
+
+    <!-- Konto einrichten -->
+    <string name="setup_title">Konto hinzufügen</string>
+    <string name="setup_subtitle">Echte IMAP-Anmeldung über TLS</string>
+    <string name="setup_choose_provider">E-Mail-Anbieter wählen</string>
+    <string name="setup_provider_custom">Benutzerdefiniert</string>
+    <string name="setup_display_name_label">Anzeigename (Absendername)</string>
+    <string name="setup_display_name_placeholder">z. B. Max Mustermann</string>
+    <string name="setup_email_label">E-Mail-Adresse</string>
+    <string name="setup_app_password_label">App-Passwort</string>
+    <string name="setup_password_label">Passwort / App-Passwort</string>
+    <string name="setup_app_password_hint">App-Passwort erforderlich — wird geschützt im Android Keystore gespeichert.</string>
+    <string name="setup_password_hint">Geschützt im Android Keystore gespeichert.</string>
+    <string name="setup_imap_host_label">IMAP-Server</string>
+    <string name="setup_imap_host_placeholder">z. B. imap.mailbox.org</string>
+    <string name="setup_smtp_host_label">SMTP-Server</string>
+    <string name="setup_smtp_host_placeholder">z. B. smtp.mailbox.org</string>
+    <string name="setup_port_label">Port</string>
+    <string name="setup_signature_toggle">Signatur anhängen</string>
+    <string name="setup_signature_label">E-Mail-Signatur</string>
+    <string name="setup_checking_session">Anmeldung wird geprüft…</string>
+    <string name="setup_waiting_browser">Warte auf Browser…</string>
+    <string name="setup_checking_login">Prüfe Anmeldung…</string>
+    <string name="setup_connect_account">Anmelden &amp; Konto verbinden</string>
+    <string name="setup_error_invalid_email">Bitte eine gültige E-Mail-Adresse eingeben.</string>
+    <string name="setup_error_invalid_imap_host">IMAP-Server ungültig: %1$s</string>
+    <string name="setup_error_invalid_imap_port">Bitte einen gültigen IMAP-Port eingeben (Standard: 993).</string>
+    <string name="setup_error_invalid_smtp_host">SMTP-Server ungültig: %1$s</string>
+    <string name="setup_error_invalid_smtp_port">Bitte einen gültigen SMTP-Port eingeben (z. B. 465 oder 587).</string>
+    <string name="setup_error_missing_password">Bitte dein Passwort (oder App-Passwort) eingeben.</string>
+    <string name="setup_error_login_failed">Anmeldung beim IMAP-Server fehlgeschlagen.</string>
+    <string name="setup_error_duplicate_account">Das Konto %1$s ist bereits eingerichtet.</string>
+
+    <!-- Verfassen & Entwürfe -->
+    <string name="compose_title_new">Neue E-Mail</string>
+    <string name="compose_title_edit_draft">Entwurf bearbeiten</string>
+    <string name="compose_save_draft">Als Entwurf speichern</string>
+    <string name="compose_send">Senden</string>
+    <string name="compose_from">Von</string>
+    <string name="compose_to">An (Empfänger)</string>
+    <string name="compose_subject">Betreff</string>
+    <string name="compose_template">Vorlage</string>
+    <string name="compose_files">Dateien</string>
+    <string name="compose_photos">Fotos</string>
+    <string name="compose_bold">Fett</string>
+    <string name="compose_italic">Kursiv</string>
+    <string name="compose_list">Liste</string>
+    <string name="compose_link">Verknüpfung einfügen</string>
+    <string name="compose_code">Code</string>
+    <string name="compose_preview">Vorschau</string>
+    <string name="compose_no_preview">_Keine Vorschau verfügbar_</string>
+    <string name="compose_body_hint">Nachricht schreiben (Markdown möglich)…</string>
+    <string name="compose_request_read_receipt">Lesebestätigung anfordern</string>
+    <string name="compose_signature_this_email">Signatur für diese E-Mail</string>
+    <string name="compose_signature_active">Signatur aktiv</string>
+    <string name="compose_signature_inactive">Signatur deaktiviert</string>
+    <string name="compose_link_placeholder">Linktext</string>
+    <string name="compose_insert_template">Vorlage einfügen</string>
+    <string name="compose_no_templates">Keine Vorlagen vorhanden.</string>
+    <string name="compose_error_invalid_recipient">Bitte gültige Empfänger-Adresse(n) eingeben.</string>
+    <string name="compose_error_empty_draft">Bitte Empfänger, Betreff, Text oder einen Anhang hinzufügen.</string>
+    <string name="compose_error_draft_save">Entwurf konnte nicht gespeichert werden.</string>
+    <string name="compose_error_send_failed">E-Mail konnte nicht über SMTP gesendet werden.</string>
+
+    <!-- Detailansicht -->
+    <string name="detail_title">E-Mail-Details</string>
+    <string name="detail_move_to_trash">In Papierkorb</string>
+    <string name="detail_delete_forever">Endgültig löschen</string>
+    <string name="detail_not_found">Nachricht nicht gefunden oder wurde gelöscht.</string>
+    <string name="detail_read_receipt_sent">Lesebestätigung gesendet</string>
+    <string name="detail_read_receipt_requested">Absender bittet um Lesebestätigung</string>
+    <string name="detail_send_receipt">Senden</string>
+    <string name="detail_receipt_failed">Senden fehlgeschlagen.</string>
+    <string name="detail_attachments_count">Anhänge (%1$d)</string>
+    <string name="detail_open_attachment">Anhang öffnen</string>
+    <string name="detail_attachment_unsafe">Anhang kann aus Sicherheitsgründen nicht direkt geöffnet werden.</string>
+    <string name="detail_attachment_no_app">Keine App zum Öffnen oder fehlende Dateiberechtigung.</string>
+    <string name="detail_attachment_server_only">Anhang auf dem Server (Download noch nicht unterstützt)</string>
+    <string name="detail_images_blocked">Externe Bilder aus Datenschutzgründen blockiert</string>
+    <string name="detail_load_images">Bilder laden</string>
+    <string name="detail_view_html">HTML-Ansicht</string>
+    <string name="detail_view_plain">Nur-Text-Ansicht</string>
+    <string name="detail_translator_title">Übersetzer (LibreTranslate)</string>
+    <string name="detail_translate_button">In gewählte Sprache übersetzen</string>
+    <string name="detail_translate_failed">Übersetzung fehlgeschlagen</string>
+    <string name="detail_reply">Antworten</string>
+    <string name="detail_write_again">Erneut schreiben</string>
+
+    <!-- Einstellungen -->
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_account_signature">Konto &amp; Signatur</string>
+    <string name="settings_display_name">Anzeigename</string>
+    <string name="settings_signature_subtitle_active">Aktiv (z. B. „Gesendet mit Mailis“)</string>
+    <string name="settings_signature_text">Signatur-Text</string>
+    <string name="settings_changes_saved">Änderungen gespeichert.</string>
+    <string name="settings_unified_title">Alle Postfächer zusammen</string>
+    <string name="settings_unified_subtitle">Gemeinsamer Posteingang für mehrere Konten</string>
+    <string name="settings_theme_title">Erscheinungsbild</string>
+    <string name="settings_theme_system">Systemstandard</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_swipe_title">Wischgesten</string>
+    <string name="settings_swipe_left">Nach links wischen</string>
+    <string name="settings_swipe_right">Nach rechts wischen</string>
+    <string name="settings_manage_templates">E-Mail-Vorlagen verwalten</string>
+    <string name="settings_add_account">Weiteres E-Mail-Konto hinzufügen</string>
+    <string name="settings_translator_title">Übersetzer-Server (LibreTranslate)</string>
+    <string name="settings_translator_desc">Optional: Eigene selbst gehostete Instanz ohne Schlüssel. Leer lassen, um den Übersetzer auszublenden (der öffentliche Server libretranslate.com benötigt sonst einen bezahlten Schlüssel).</string>
+    <string name="settings_translator_url_label">HTTPS-Serveradresse (optional)</string>
+    <string name="settings_translator_url_placeholder">z. B. https://translate.deinedomain.at/translate</string>
+    <string name="settings_translator_hidden">Übersetzer ausgeblendet.</string>
+    <string name="settings_translator_saved">Serveradresse sicher gespeichert.</string>
+    <string name="settings_translator_invalid">Ungültige HTTPS-Adresse.</string>
+    <string name="settings_translator_public_blocked">Der öffentliche Server libretranslate.com benötigt einen bezahlten Schlüssel. Bitte eine eigene Instanz angeben oder das Feld leer lassen.</string>
     <string name="settings_support_title">Mailis unterstützen</string>
     <string name="settings_support_subtitle">Freiwillige Spende über Buy Me a Coffee (öffnet im Browser)</string>
     <string name="settings_support_open_desc">Unterstützungslink im Browser öffnen</string>
+    <string name="settings_remove_account">Konto aus Mailis entfernen</string>
+    <string name="settings_remove_account_subtitle">Löscht lokale Zugangsdaten &amp; gespeicherte Kopien auf diesem Gerät</string>
+    <string name="settings_remove_account_dialog_title">Konto entfernen?</string>
+    <string name="settings_remove_account_dialog_body">Das Konto %1$s sowie lokal zwischengespeicherte Nachrichten und Zugangsdaten werden von diesem Gerät entfernt. E-Mails auf dem Server bleiben unberührt.</string>
+
+    <!-- Vorlagen -->
+    <string name="templates_title">E-Mail-Vorlagen</string>
+    <string name="templates_new">Neue Vorlage</string>
+    <string name="templates_edit">Vorlage bearbeiten</string>
+    <string name="templates_empty">Noch keine Vorlagen gespeichert.</string>
+    <string name="templates_field_title">Titel</string>
+    <string name="templates_field_content">Text (Markdown unterstützt)</string>
+    <string name="templates_error_empty">Bitte Titel und Text eingeben.</string>
+    <string name="default_signature">--\nGesendet mit Mailis</string>
+    <string name="default_template_1_title">Kurze Bestätigung</string>
+    <string name="default_template_1_body">Hallo,\n\nvielen Dank für Ihre Nachricht. Ich habe alles erhalten und melde mich **schnellstmöglich** bei Ihnen.</string>
+    <string name="default_template_2_title">Terminvorschlag</string>
+    <string name="default_template_2_body">Hallo,\n\npasst Ihnen ein kurzes Gespräch an einem der folgenden Termine?\n- Dienstag, 10:00 Uhr\n- Donnerstag, 14:30 Uhr</string>
+
+    <!-- Übersetzer-Sprachen -->
+    <string name="lang_de">Deutsch</string>
+    <string name="lang_en">Englisch</string>
+    <string name="lang_fr">Französisch</string>
+    <string name="lang_es">Spanisch</string>
+    <string name="lang_it">Italienisch</string>
+
+    <!-- Anhänge -->
+    <string name="attachment_unknown_size">Unbekannte Größe</string>
+    <string name="attachment_default_name">Anhang</string>
+
+    <!-- System- & Netzwerk-Meldungen -->
+    <string name="error_oauth_browser">Browser für die Microsoft-Anmeldung konnte nicht geöffnet werden.</string>
+    <string name="error_oauth_failed">Microsoft-Anmeldung fehlgeschlagen.</string>
+    <string name="error_account_not_found">Konto wurde nicht gefunden.</string>
+    <string name="error_imap_xoauth_rejected">IMAP-Anmeldung mit Microsoft abgelehnt.</string>
+    <string name="error_keystore_token_save">Anmeldesitzung konnte nicht sicher im Android Keystore gespeichert werden.</string>
+    <string name="error_keystore_token_refresh">Aktualisierte Anmeldesitzung konnte nicht sicher im Android Keystore gespeichert werden.</string>
+    <string name="error_keystore_password_save">Passwort konnte nicht sicher im Android Keystore gespeichert werden.</string>
+    <string name="error_oauth_no_email">Keine E-Mail-Adresse von Microsoft erhalten. Bitte E-Mail eingeben.</string>
+    <string name="error_server_login_failed">Anmeldung beim Server fehlgeschlagen.</string>
+    <string name="error_auth_required">Anmeldung erforderlich.</string>
+    <string name="error_fetch_failed">Abruf vom Server fehlgeschlagen.</string>
+    <string name="error_oauth_required">Bitte zuerst %1$s mit Microsoft anmelden.</string>
+    <string name="error_oauth_expired">Microsoft-Sitzung für %1$s abgelaufen. Bitte erneut anmelden.</string>
+    <string name="error_password_missing">Nicht angemeldet. Bitte Passwort für %1$s eingeben.</string>
+    <string name="error_account_not_signed_in">Konto ist nicht angemeldet.</string>
+    <string name="error_smtp_send_failed">SMTP-Versand fehlgeschlagen.</string>
+    <string name="error_attachment_invalid_uri">Anhang „%1$s“ hat keinen gültigen Dateipfad.</string>
+    <string name="error_attachment_unreadable">Anhang „%1$s“ konnte nicht gelesen werden.</string>
+    <string name="error_attachment_too_large">Anhänge überschreiten das Gesamtlimit von 15 MB.</string>
+    <string name="error_imap_sync_change">Änderung konnte nicht mit dem IMAP-Server synchronisiert werden.</string>
+    <string name="error_receipt_no_account">Kein passendes Konto zum Senden gefunden.</string>
+    <string name="error_receipt_send_failed">Lesebestätigung konnte nicht per SMTP gesendet werden.</string>
+    <string name="receipt_subject_prefix">Lesebestätigung: %1$s</string>
+    <string name="receipt_body">Die Nachricht „%1$s“ wurde von %2$s geöffnet.</string>
 </resources>

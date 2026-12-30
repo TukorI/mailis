@@ -12,6 +12,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class OAuthTokens(
@@ -31,11 +32,11 @@ private data class PendingOAuthRequest(
 
 /**
  * Pure FLOSS Microsoft OAuth 2.0 Authorization Code + PKCE (S256) client.
- * Zero proprietary SDKs (uses system browser + OkHttp + Android Keystore via CredentialStore).
+ * Persists PKCE state across process death in private SharedPreferences.
  */
 object MicrosoftOAuthManager {
     const val CLIENT_ID = "e1ad6caf-557e-433e-90fa-6768a63975b3"
-    const val REDIRECT_SCHEME = "com.openmail.client"
+    const val REDIRECT_SCHEME = "com.aistudio.openmail.client"
     const val REDIRECT_HOST = "oauth"
     const val REDIRECT_PATH = "/redirect"
     const val REDIRECT_URI = "$REDIRECT_SCHEME://$REDIRECT_HOST$REDIRECT_PATH"
@@ -46,6 +47,10 @@ object MicrosoftOAuthManager {
         "offline_access openid email profile https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send"
     private const val REQUEST_TTL_MS = 10 * 60 * 1000L
     private const val MAX_TOKEN_RESPONSE_BYTES = 64 * 1024
+    private const val PREFS_NAME = "mailis_oauth_pending"
+
+    private fun tr(de: String, en: String): String =
+        if (Locale.getDefault().language.startsWith("de")) de else en
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -57,9 +62,6 @@ object MicrosoftOAuthManager {
 
     private val secureRandom = SecureRandom()
 
-    @Volatile
-    private var pendingRequest: PendingOAuthRequest? = null
-
     fun isOAuthRedirect(uri: Uri?): Boolean {
         if (uri == null) return false
         return uri.scheme.equals(REDIRECT_SCHEME, ignoreCase = true) &&
@@ -67,10 +69,6 @@ object MicrosoftOAuthManager {
             uri.path == REDIRECT_PATH
     }
 
-    /**
-     * Generates a fresh PKCE S256 request, stores verifier/state in memory (single-use),
-     * and opens the system browser to Microsoft's login page.
-     */
     fun launchSignIn(
         context: Context,
         loginHint: String? = null,
@@ -85,11 +83,14 @@ object MicrosoftOAuthManager {
         val stateBytes = ByteArray(24).also { secureRandom.nextBytes(it) }
         val state = base64Url(stateBytes)
 
-        pendingRequest = PendingOAuthRequest(
-            state = state,
-            codeVerifier = codeVerifier,
-            targetAccountId = targetAccountId,
-            createdAtMs = System.currentTimeMillis()
+        savePendingRequest(
+            context,
+            PendingOAuthRequest(
+                state = state,
+                codeVerifier = codeVerifier,
+                targetAccountId = targetAccountId,
+                createdAtMs = System.currentTimeMillis()
+            )
         )
 
         val builder = Uri.parse(AUTHORIZE_ENDPOINT).buildUpon()
@@ -115,20 +116,22 @@ object MicrosoftOAuthManager {
         context.startActivity(intent)
     }
 
-    /**
-     * Validates the redirect URI (scheme/host/path + constant-time CSRF state check)
-     * and exchanges the authorization code for OAuth2 tokens over HTTPS.
-     */
-    suspend fun handleRedirectUri(uri: Uri): Result<Pair<Long?, OAuthTokens>> = withContext(Dispatchers.IO) {
+    suspend fun handleRedirectUri(context: Context, uri: Uri): Result<Pair<Long?, OAuthTokens>> = withContext(Dispatchers.IO) {
         if (!isOAuthRedirect(uri)) {
-            return@withContext Result.failure(IllegalArgumentException("Ungültige OAuth-Umleitung."))
+            return@withContext Result.failure(
+                IllegalArgumentException(tr("Ungültige OAuth-Umleitung.", "Invalid OAuth redirect."))
+            )
         }
 
-        val pending = pendingRequest
-        pendingRequest = null // single-use: always consume immediately
+        val pending = consumePendingRequest(context)
         if (pending == null || System.currentTimeMillis() - pending.createdAtMs > REQUEST_TTL_MS) {
             return@withContext Result.failure(
-                IllegalStateException("Anmeldesitzung abgelaufen. Bitte erneut auf „Mit Microsoft anmelden“ tippen.")
+                IllegalStateException(
+                    tr(
+                        "Anmeldesitzung abgelaufen. Bitte erneut auf „Mit Microsoft anmelden“ tippen.",
+                        "Sign-in session expired. Please tap \"Sign in with Microsoft\" again."
+                    )
+                )
             )
         }
 
@@ -139,7 +142,12 @@ object MicrosoftOAuthManager {
         )
         if (!stateMatches) {
             return@withContext Result.failure(
-                SecurityException("Sicherheitsprüfung (OAuth-State) fehlgeschlagen. Anmeldung abgebrochen.")
+                SecurityException(
+                    tr(
+                        "Sicherheitsprüfung (OAuth-State) fehlgeschlagen. Anmeldung abgebrochen.",
+                        "Security check (OAuth state) failed. Sign-in cancelled."
+                    )
+                )
             )
         }
 
@@ -148,18 +156,20 @@ object MicrosoftOAuthManager {
             val desc = uri.getQueryParameter("error_description")?.take(240).orEmpty()
             val readable = when {
                 oauthError.equals("access_denied", ignoreCase = true) ->
-                    "Anmeldung abgebrochen."
+                    tr("Anmeldung abgebrochen.", "Sign-in cancelled.")
                 desc.isNotBlank() ->
-                    "Microsoft-Fehler: $desc"
+                    tr("Microsoft-Fehler: $desc", "Microsoft error: $desc")
                 else ->
-                    "Microsoft-Anmeldung fehlgeschlagen ($oauthError)."
+                    tr("Microsoft-Anmeldung fehlgeschlagen ($oauthError).", "Microsoft sign-in failed ($oauthError).")
             }
             return@withContext Result.failure(IllegalStateException(readable))
         }
 
         val code = uri.getQueryParameter("code").orEmpty()
         if (code.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Kein Autorisierungscode von Microsoft erhalten."))
+            return@withContext Result.failure(
+                IllegalStateException(tr("Kein Autorisierungscode von Microsoft erhalten.", "No authorization code received from Microsoft."))
+            )
         }
 
         val body = FormBody.Builder()
@@ -174,12 +184,11 @@ object MicrosoftOAuthManager {
         exchangeToken(body).map { tokens -> pending.targetAccountId to tokens }
     }
 
-    /**
-     * Exchanges a stored refresh token for a fresh access token over HTTPS.
-     */
     suspend fun refreshAccessToken(refreshToken: String): Result<OAuthTokens> = withContext(Dispatchers.IO) {
         if (refreshToken.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Kein Refresh-Token vorhanden. Bitte erneut anmelden."))
+            return@withContext Result.failure(
+                IllegalStateException(tr("Kein Refresh-Token vorhanden. Bitte erneut anmelden.", "No refresh token available. Please sign in again."))
+            )
         }
         val body = FormBody.Builder()
             .add("client_id", CLIENT_ID)
@@ -190,6 +199,37 @@ object MicrosoftOAuthManager {
             .build()
 
         exchangeToken(body, fallbackRefreshToken = refreshToken)
+    }
+
+    private fun savePendingRequest(context: Context, req: PendingOAuthRequest) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("state", req.state)
+            .putString("verifier", req.codeVerifier)
+            .putLong("target_id", req.targetAccountId ?: -1L)
+            .putLong("created_at", req.createdAtMs)
+            .apply()
+    }
+
+    private fun consumePendingRequest(context: Context): PendingOAuthRequest? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val state = prefs.getString("state", null)
+        val verifier = prefs.getString("verifier", null)
+        val targetRaw = prefs.getLong("target_id", -1L)
+        val createdAt = prefs.getLong("created_at", 0L)
+        prefs.edit()
+            .remove("state")
+            .remove("verifier")
+            .remove("target_id")
+            .remove("created_at")
+            .apply()
+        if (state.isNullOrBlank() || verifier.isNullOrBlank()) return null
+        return PendingOAuthRequest(
+            state = state,
+            codeVerifier = verifier,
+            targetAccountId = targetRaw.takeIf { it > 0L },
+            createdAtMs = createdAt
+        )
     }
 
     private fun exchangeToken(
@@ -212,7 +252,9 @@ object MicrosoftOAuthManager {
                     total += read
                 }
                 if (total > MAX_TOKEN_RESPONSE_BYTES) {
-                    throw IllegalStateException("Antwort vom Microsoft-Token-Server zu groß.")
+                    throw IllegalStateException(
+                        tr("Antwort vom Microsoft-Token-Server zu groß.", "Response from Microsoft token server too large.")
+                    )
                 }
                 buffer.copyOf(total)
             } ?: ByteArray(0)
@@ -228,14 +270,18 @@ object MicrosoftOAuthManager {
                     errCode.isNotBlank() -> errCode
                     else -> "HTTP ${response.code}"
                 }
-                throw IllegalStateException("Microsoft-Token-Abruf fehlgeschlagen: $detail")
+                throw IllegalStateException(
+                    tr("Microsoft-Token-Abruf fehlgeschlagen: $detail", "Microsoft token request failed: $detail")
+                )
             }
 
             val accessToken = json.optString("access_token").trim()
             val refreshToken = json.optString("refresh_token").trim().ifEmpty { fallbackRefreshToken }
             val expiresInSec = json.optLong("expires_in", 3600L).coerceAtLeast(60L)
             if (accessToken.isEmpty()) {
-                throw IllegalStateException("Kein Access-Token von Microsoft erhalten.")
+                throw IllegalStateException(
+                    tr("Kein Access-Token von Microsoft erhalten.", "No access token received from Microsoft.")
+                )
             }
 
             val idClaims = parseJwtPayloadClaims(json.optString("id_token"))

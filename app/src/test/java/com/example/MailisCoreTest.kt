@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AccountEntity
 import com.example.data.EmailRepository
 import com.example.data.MessageEntity
+import com.example.util.CryptoStorage
 import com.example.util.MarkdownFormatter
+import com.example.util.MicrosoftOAuthManager
 import com.example.util.RealImapClient
 import com.example.util.RealSmtpClient
 import com.example.util.SmtpAttachment
@@ -16,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +49,7 @@ class MailisCoreTest {
 
         val noisy = """
             Hallo Max!
+            https://mailis.org/docs/guide
             [https://crm.example.com/track/click/1234567890abcdef1234567890abcdef?utm_source=email]
             Zum Shop (https://shop.example.at/?utm_source=email&utm_medium=newsletter&utm_campaign=sale)
             ----------------------------------------
@@ -53,6 +57,7 @@ class MailisCoreTest {
         """.trimIndent()
         val cleaned = RealImapClient.cleanPlainText(noisy)
         assertTrue(cleaned.contains("Hallo Max!"))
+        assertTrue(cleaned.contains("https://mailis.org/docs/guide"))
         assertTrue(cleaned.contains("Alles Gute!"))
         assertFalse(cleaned.contains("utm_source"))
         assertFalse(cleaned.contains("----"))
@@ -118,7 +123,6 @@ class MailisCoreTest {
         val custom = AccountEntity(
             providerName = "Benutzerdefiniert",
             email = "me@example.org",
-            serverName = "mail.outlook-fan.example.org",
             imapHost = "mail.outlook-fan.example.org",
             smtpHost = "smtp.example.org"
         )
@@ -129,9 +133,82 @@ class MailisCoreTest {
     }
 
     @Test
-    fun `translator rejects blank endpoint instead of calling paid public server`() = runBlocking {
-        val res = TranslatorClient.translate("Hello world", "de", "")
-        assertTrue(res.isFailure)
+    fun `translator rejects blank endpoint and public libretranslate host`() = runBlocking {
+        assertTrue(TranslatorClient.translate("Hello world", "de", "").isFailure)
+        assertTrue(TranslatorClient.translate("Hello world", "de", "https://libretranslate.com/translate").isFailure)
+        assertTrue(TranslatorClient.translate("Hello world", "de", "https://api.libretranslate.com/translate").isFailure)
+    }
+
+    @Test
+    fun `smtp recipient parser supports comma and semicolon multiple recipients`() {
+        val parsed = RealSmtpClient.parseRecipients("anna@example.at; max@example.de, lisa@example.org, anna@example.at")
+        assertEquals(listOf("anna@example.at", "max@example.de", "lisa@example.org"), parsed)
+    }
+
+    @Test
+    fun `crypto storage decryptOrNull handles plaintext and malformed ciphertext safely`() {
+        assertEquals("plain-secret", CryptoStorage.decryptOrNull("plain-secret"))
+        assertNull(CryptoStorage.decryptOrNull("ENC_V1:invalid_base64"))
+        assertNull(CryptoStorage.decryptOrNull("ENC_V1:AAAA:BBBB"))
+    }
+
+    @Test
+    fun `microsoft oauth redirect uri matches applicationId`() {
+        assertEquals("com.aistudio.openmail.client://oauth/redirect", MicrosoftOAuthManager.REDIRECT_URI)
+        val valid = android.net.Uri.parse("com.aistudio.openmail.client://oauth/redirect?code=abc&state=xyz")
+        val legacy = android.net.Uri.parse("com.openmail.client://oauth/redirect?code=abc&state=xyz")
+        assertTrue(MicrosoftOAuthManager.isOAuthRedirect(valid))
+        assertFalse(MicrosoftOAuthManager.isOAuthRedirect(legacy))
+    }
+
+    @Test
+    fun `html email sanitizer strips base link meta unclosed tags and obfuscated javascript schemes`() {
+        val malicious = """
+            <base href="https://evil.example/">
+            <link rel="stylesheet" href="https://evil.example/leak.css">
+            <meta http-equiv="refresh" content="0;url=https://evil.example">
+            <iframe src="https://evil.example/frame" srcdoc="<script>alert(1)</script>">
+            <a href=javascript:alert(1)>unquoted</a>
+            <a href="java&#x09;script:alert(2)">tab-entity</a>
+            <a href="&#106;avascript:alert(3)">dec-entity</a>
+            <a href="https://mailis.org/help">safe-link</a>
+        """.trimIndent()
+        val sanitized = RealImapClient.sanitizeEmailHtml(malicious)
+        assertFalse(sanitized.contains("<base", ignoreCase = true))
+        assertFalse(sanitized.contains("<link", ignoreCase = true))
+        assertFalse(sanitized.contains("<meta", ignoreCase = true))
+        assertFalse(sanitized.contains("<iframe", ignoreCase = true))
+        assertFalse(sanitized.contains("srcdoc", ignoreCase = true))
+        assertFalse(sanitized.contains("javascript:", ignoreCase = true))
+        assertFalse(sanitized.contains("&#x09;", ignoreCase = true))
+        assertFalse(sanitized.contains("&#106;", ignoreCase = true))
+        assertTrue(sanitized.contains("href=\"https://mailis.org/help\""))
+    }
+
+    @Test
+    fun `webview resource gate blocks private ips cleartext http file uris and disabled remote images`() {
+        assertTrue(com.example.ui.screens.shouldAllowWebViewResource("about:blank", allowRemoteImages = false))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://example.org/logo.png", allowRemoteImages = false))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("http://example.org/logo.png", allowRemoteImages = true))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("file:///data/data/com.aistudio.openmail.client/shared_prefs/mailis_credentials.xml", allowRemoteImages = true))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://192.168.1.1/admin.png", allowRemoteImages = true))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://127.0.0.1/pixel.png", allowRemoteImages = true))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://localhost/pixel.png", allowRemoteImages = true))
+    }
+
+    @Test
+    fun `url validator rejects obfuscated hex octal and ipv4-mapped loopback addresses`() {
+        assertTrue(UrlValidator.validatePublicHost("0x7f000001").isFailure)
+        assertTrue(UrlValidator.validatePublicHost("0177.0.0.1").isFailure)
+        assertTrue(UrlValidator.validatePublicHost("[::ffff:127.0.0.1]").isFailure)
+    }
+
+    @Test
+    fun `smtp strict email validation blocks command parameter injection`() {
+        assertTrue(RealSmtpClient.isValidEmailAddress("user@example.at"))
+        assertFalse(RealSmtpClient.isValidEmailAddress("user@example.at ORCPT=rfc822;evil"))
+        assertFalse(RealSmtpClient.isValidEmailAddress("user..name@example.at"))
+        assertFalse(RealSmtpClient.isValidEmailAddress("user@localhost"))
     }
 
     @Test
@@ -142,7 +219,6 @@ class MailisCoreTest {
             AccountEntity(
                 providerName = "Benutzerdefiniert",
                 email = "test-delete@example.at",
-                serverName = "imap.example.at",
                 imapHost = "imap.example.at",
                 smtpHost = "smtp.example.at",
                 displayName = "Test"
@@ -169,5 +245,44 @@ class MailisCoreTest {
 
         repo.deleteAccount(accId)
         assertEquals(0, repo.getMessagesForFolder(accId, "ARCHIVE", unified = false).first().size)
+    }
+
+    @Test
+    fun `german default and english localization resolve all strings and format args cleanly`() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+
+        val deConfig = android.content.res.Configuration(baseContext.resources.configuration).apply {
+            setLocale(java.util.Locale.GERMAN)
+        }
+        val deCtx = baseContext.createConfigurationContext(deConfig)
+
+        val enConfig = android.content.res.Configuration(baseContext.resources.configuration).apply {
+            setLocale(java.util.Locale.ENGLISH)
+        }
+        val enCtx = baseContext.createConfigurationContext(enConfig)
+
+        assertEquals("Gemeinsamer Posteingang für mehrere Konten", deCtx.getString(R.string.settings_unified_subtitle))
+        assertEquals("Unified Inbox for multiple accounts", enCtx.getString(R.string.settings_unified_subtitle))
+        assertEquals("Erscheinungsbild", deCtx.getString(R.string.settings_theme_title))
+        assertEquals("Appearance", enCtx.getString(R.string.settings_theme_title))
+        assertEquals(com.example.data.ThemeMode.SYSTEM, com.example.data.MailisSettings().themeMode)
+
+        assertEquals("Posteingang • 2 Konten", deCtx.getString(R.string.inbox_folder_accounts, deCtx.getString(R.string.folder_inbox), 2))
+        assertEquals("Inbox • 2 accounts", enCtx.getString(R.string.inbox_folder_accounts, enCtx.getString(R.string.folder_inbox), 2))
+        assertEquals("Anhänge (3)", deCtx.getString(R.string.detail_attachments_count, 3))
+        assertEquals("Attachments (3)", enCtx.getString(R.string.detail_attachments_count, 3))
+
+        com.example.data.ThemeMode.entries.forEach { mode ->
+            assertTrue(deCtx.getString(mode.labelRes).isNotBlank())
+            assertTrue(enCtx.getString(mode.labelRes).isNotBlank())
+        }
+        com.example.data.SwipeAction.entries.forEach { action ->
+            assertTrue(deCtx.getString(action.labelRes).isNotBlank())
+            assertTrue(enCtx.getString(action.labelRes).isNotBlank())
+        }
+        TranslatorClient.supportedLanguages.forEach { lang ->
+            assertTrue(deCtx.getString(lang.labelRes).isNotBlank())
+            assertTrue(enCtx.getString(lang.labelRes).isNotBlank())
+        }
     }
 }

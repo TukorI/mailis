@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
@@ -58,18 +58,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.AttachmentItem
 import com.example.data.MessageEntity
 import com.example.ui.EmailViewModel
@@ -80,7 +84,10 @@ import com.example.ui.theme.MailisSecondaryLabel
 import com.example.util.MarkdownFormatter
 import com.example.util.RealImapClient
 import com.example.util.TranslatorClient
+import com.example.util.UrlValidator
 import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
+import java.net.InetAddress
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,10 +136,10 @@ fun MessageDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("E-Mail Details", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.detail_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = MailisBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MailisBlue)
                     }
                 },
                 actions = {
@@ -151,7 +158,9 @@ fun MessageDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = if (currentMsg?.folder == "TRASH") "Endgültig löschen" else "In Papierkorb",
+                            contentDescription = stringResource(
+                                if (currentMsg?.folder == "TRASH") R.string.detail_delete_forever else R.string.detail_move_to_trash
+                            ),
                             tint = MailisRed
                         )
                     }
@@ -171,17 +180,17 @@ fun MessageDetailScreen(
                     CircularProgressIndicator(color = MailisBlue)
                 } else {
                     Text(
-                        text = "Nachricht nicht gefunden oder wurde gelöscht.",
+                        text = stringResource(R.string.detail_not_found),
                         color = MailisSecondaryLabel,
                         fontSize = 14.sp
                     )
                 }
             }
         } else {
-            val attachments = remember(currentMsg.attachmentName) {
-                AttachmentItem.decodeList(currentMsg.attachmentName)
+            val defaultAttachmentName = stringResource(R.string.attachment_default_name)
+            val attachments = remember(currentMsg.attachmentName, defaultAttachmentName) {
+                AttachmentItem.decodeList(currentMsg.attachmentName, defaultAttachmentName)
             }
-            val isPgpArmored = currentMsg.body.contains("-----BEGIN PGP MESSAGE-----")
 
             Column(
                 modifier = Modifier
@@ -226,31 +235,10 @@ fun MessageDetailScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "An: ${currentMsg.recipient}",
+                            text = stringResource(R.string.inbox_to_recipient, currentMsg.recipient),
                             fontSize = 12.sp,
                             color = MailisSecondaryLabel
                         )
-                    }
-
-                    if (isPgpArmored) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MailisGreen.copy(alpha = 0.15f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Lock, contentDescription = null, tint = MailisGreen, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "PGP-Nachricht",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MailisGreen
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -274,11 +262,13 @@ fun MessageDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (currentMsg.readReceiptConfirmed) {
-                                            "Lesebestätigung gesendet"
-                                        } else {
-                                            "Absender bittet um Lesebestätigung"
-                                        },
+                                        text = stringResource(
+                                            if (currentMsg.readReceiptConfirmed) {
+                                                R.string.detail_read_receipt_sent
+                                            } else {
+                                                R.string.detail_read_receipt_requested
+                                            }
+                                        ),
                                         fontSize = 13.sp
                                     )
                                 }
@@ -295,7 +285,7 @@ fun MessageDetailScreen(
                                                         message = currentMsg.copy(readReceiptConfirmed = true)
                                                     }
                                                     .onFailure { err ->
-                                                        receiptError = err.localizedMessage ?: "Senden fehlgeschlagen."
+                                                        receiptError = err.localizedMessage ?: context.getString(R.string.detail_receipt_failed)
                                                     }
                                                 isSendingReceipt = false
                                             }
@@ -304,7 +294,7 @@ fun MessageDetailScreen(
                                         if (isSendingReceipt) {
                                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MailisBlue)
                                         } else {
-                                            Text("Senden", color = MailisBlue, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.detail_send_receipt), color = MailisBlue, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -325,37 +315,57 @@ fun MessageDetailScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Anhänge (${attachments.size})", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(stringResource(R.string.detail_attachments_count, attachments.size), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             attachments.forEach { file ->
+                                val hasLocalUri = file.uriString.isNotBlank()
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            attachmentError = null
-                                            val uri = runCatching { Uri.parse(file.uriString) }.getOrNull()
-                                            if (uri == null || uri.scheme != "content") {
-                                                attachmentError = "Anhang kann aus Sicherheitsgründen nicht direkt geöffnet werden."
-                                                return@clickable
+                                        .then(
+                                            if (hasLocalUri) {
+                                                Modifier.clickable {
+                                                    attachmentError = null
+                                                    val uri = runCatching { Uri.parse(file.uriString) }.getOrNull()
+                                                    if (uri == null ||
+                                                        !uri.scheme.equals("content", ignoreCase = true) ||
+                                                        uri.authority.orEmpty().startsWith(context.packageName, ignoreCase = true)
+                                                    ) {
+                                                        attachmentError = context.getString(R.string.detail_attachment_unsafe)
+                                                        return@clickable
+                                                    }
+                                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(uri, file.mimeType.ifBlank { "*/*" })
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    runCatching {
+                                                        context.startActivity(viewIntent)
+                                                    }.onFailure {
+                                                        attachmentError = context.getString(R.string.detail_attachment_no_app)
+                                                    }
+                                                }
+                                            } else {
+                                                Modifier
                                             }
-                                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(uri, file.mimeType.ifBlank { "*/*" })
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            runCatching {
-                                                context.startActivity(viewIntent)
-                                            }.onFailure {
-                                                attachmentError = "Keine App zum Öffnen oder fehlende Dateiberechtigung."
-                                            }
-                                        }
+                                        )
                                         .padding(horizontal = 4.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.AttachFile, contentDescription = "Anhang öffnen", tint = MailisBlue, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Default.AttachFile,
+                                        contentDescription = stringResource(R.string.detail_open_attachment),
+                                        tint = if (hasLocalUri) MailisBlue else MailisSecondaryLabel,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(file.name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                        Text("${file.formattedSize()} • ${file.mimeType}", fontSize = 11.sp, color = MailisSecondaryLabel)
+                                        val subtitle = if (hasLocalUri) {
+                                            "${file.formattedSize(context)} • ${file.mimeType}"
+                                        } else {
+                                            "${file.formattedSize(context)} • ${stringResource(R.string.detail_attachment_server_only)}"
+                                        }
+                                        Text(subtitle, fontSize = 11.sp, color = MailisSecondaryLabel)
                                     }
                                 }
                             }
@@ -396,7 +406,7 @@ fun MessageDetailScreen(
                                 ) {
                                     Icon(Icons.Default.Image, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
                                     Text(
-                                        text = "Externe Bilder aus Datenschutzgründen blockiert",
+                                        text = stringResource(R.string.detail_images_blocked),
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -405,7 +415,7 @@ fun MessageDetailScreen(
                                     onClick = { allowRemoteImages = true },
                                     modifier = Modifier.testTag("detail_load_images_button")
                                 ) {
-                                    Text("Bilder laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MailisBlue)
+                                    Text(stringResource(R.string.detail_load_images), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MailisBlue)
                                 }
                             }
                         }
@@ -416,7 +426,9 @@ fun MessageDetailScreen(
                     ) {
                         TextButton(onClick = { showPlainText = !showPlainText }) {
                             Text(
-                                text = if (showPlainText) "HTML-Ansicht" else "Nur-Text-Ansicht",
+                                text = stringResource(
+                                    if (showPlainText) R.string.detail_view_html else R.string.detail_view_plain
+                                ),
                                 fontSize = 12.sp,
                                 color = MailisBlue
                             )
@@ -424,14 +436,18 @@ fun MessageDetailScreen(
                     }
                 }
 
+                val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 if (hasHtml && !showPlainText) {
                     Card(
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isDarkTheme) MaterialTheme.colorScheme.surface else Color.White
+                        )
                     ) {
                         SafeEmailHtmlView(
                             html = currentMsg.bodyHtml.orEmpty(),
                             allowRemoteImages = allowRemoteImages,
+                            isDarkTheme = isDarkTheme,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -460,8 +476,9 @@ fun MessageDetailScreen(
                     }
                 }
 
-                val hasCustomTranslator = settings.translatorEndpoint.isNotBlank() &&
-                    !settings.translatorEndpoint.equals("https://libretranslate.com/translate", ignoreCase = true)
+                val hasCustomTranslator = UrlValidator.validateHttpsUrl(settings.translatorEndpoint)
+                    .map { !TranslatorClient.isBlockedPublicHost(it.host) }
+                    .getOrDefault(false)
                 if (hasCustomTranslator) {
                     Card(
                         shape = RoundedCornerShape(12.dp),
@@ -474,7 +491,7 @@ fun MessageDetailScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Translate, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Übersetzer (LibreTranslate / Open Source)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.detail_translator_title), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -484,7 +501,7 @@ fun MessageDetailScreen(
                                     FilterChip(
                                         selected = selectedLang == lang.code,
                                         onClick = { selectedLang = lang.code },
-                                        label = { Text(lang.label, fontSize = 12.sp) }
+                                        label = { Text(stringResource(lang.labelRes), fontSize = 12.sp) }
                                     )
                                 }
                             }
@@ -495,7 +512,7 @@ fun MessageDetailScreen(
                                     scope.launch {
                                         viewModel.translateMessage(plainBody, selectedLang)
                                             .onSuccess { translatedText = it }
-                                            .onFailure { translationError = it.localizedMessage ?: "Übersetzung fehlgeschlagen" }
+                                            .onFailure { translationError = it.localizedMessage ?: context.getString(R.string.detail_translate_failed) }
                                         isTranslating = false
                                     }
                                 },
@@ -507,7 +524,7 @@ fun MessageDetailScreen(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MailisBlue)
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text("In gewählte Sprache übersetzen")
+                                Text(stringResource(R.string.detail_translate_button))
                             }
                             if (translationError != null) {
                                 Text(translationError!!, fontSize = 12.sp, color = MailisRed)
@@ -544,7 +561,11 @@ fun MessageDetailScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (currentMsg.folder == "SENT") "Erneut schreiben" else "Antworten")
+                        Text(
+                            stringResource(
+                                if (currentMsg.folder == "SENT") R.string.detail_write_again else R.string.detail_reply
+                            )
+                        )
                     }
                 }
             }
@@ -562,16 +583,21 @@ private fun extractEmailAddress(raw: String): String {
 private fun SafeEmailHtmlView(
     html: String,
     allowRemoteImages: Boolean,
+    isDarkTheme: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var measuredHeightDp by remember(html, allowRemoteImages) { mutableStateOf(460) }
+    val currentAllowRemoteImages by rememberUpdatedState(allowRemoteImages)
+    var measuredHeightDp by remember(html, allowRemoteImages, isDarkTheme) { mutableStateOf(240) }
     val csp = if (allowRemoteImages) {
         "default-src 'none'; img-src https:; style-src 'unsafe-inline';"
     } else {
         "default-src 'none'; style-src 'unsafe-inline';"
     }
-    val wrappedHtml = remember(html, csp) {
+    val textColor = if (isDarkTheme) "#f2f2f7" else "#1c1c1e"
+    val bgColor = if (isDarkTheme) "#1c1c1e" else "#ffffff"
+    val linkHex = if (isDarkTheme) "#4da3ff" else "#007aff"
+    val wrappedHtml = remember(html, csp, textColor, bgColor, linkHex) {
         """
         <!DOCTYPE html>
         <html>
@@ -580,10 +606,10 @@ private fun SafeEmailHtmlView(
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <meta http-equiv="Content-Security-Policy" content="$csp">
             <style>
-                body { font-family: sans-serif; color: #1c1c1e; background: #ffffff; margin: 12px; word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.45; }
+                body { font-family: sans-serif; color: $textColor; background: $bgColor; margin: 12px; word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.45; }
                 img { max-width: 100%; height: auto; }
                 table { max-width: 100% !important; width: auto !important; }
-                a { color: #007aff; }
+                a { color: $linkHex; }
             </style>
         </head>
         <body>$html</body>
@@ -597,9 +623,18 @@ private fun SafeEmailHtmlView(
             WebView(ctx).apply {
                 settings.apply {
                     javaScriptEnabled = false
+                    javaScriptCanOpenWindowsAutomatically = false
                     allowFileAccess = false
                     allowContentAccess = false
+                    @Suppress("DEPRECATION")
+                    allowFileAccessFromFileURLs = false
+                    @Suppress("DEPRECATION")
+                    allowUniversalAccessFromFileURLs = false
                     domStorageEnabled = false
+                    @Suppress("DEPRECATION")
+                    saveFormData = false
+                    @Suppress("DEPRECATION")
+                    setGeolocationEnabled(false)
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     loadWithOverviewMode = true
                     useWideViewPort = true
@@ -610,13 +645,34 @@ private fun SafeEmailHtmlView(
                     blockNetworkImage = !allowRemoteImages
                 }
                 webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): WebResourceResponse? {
+                        val url = request?.url?.toString()
+                        return if (shouldAllowWebViewResource(url, currentAllowRemoteImages)) {
+                            null
+                        } else {
+                            WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
+
                     override fun shouldOverrideUrlLoading(
                         view: WebView?,
                         request: WebResourceRequest?
                     ): Boolean {
                         val uri = request?.url ?: return true
                         val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
-                        if (scheme == "http" || scheme == "https" || scheme == "mailto") {
+                        if (scheme == "http" || scheme == "https") {
+                            if (!uri.host.isNullOrBlank()) {
+                                runCatching {
+                                    val viewIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                        addCategory(Intent.CATEGORY_BROWSABLE)
+                                    }
+                                    context.startActivity(viewIntent)
+                                }
+                            }
+                        } else if (scheme == "mailto") {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                             }
@@ -628,22 +684,22 @@ private fun SafeEmailHtmlView(
                         super.onPageFinished(view, url)
                         val measureHeight = {
                             val h = view?.contentHeight ?: 0
-                            if (h > 100) {
-                                measuredHeightDp = h.coerceIn(220, 2600)
+                            if (h > 40) {
+                                measuredHeightDp = h.coerceIn(80, 4000)
                             }
                         }
                         view?.postDelayed(measureHeight, 200)
                         view?.postDelayed(measureHeight, 800)
                     }
                 }
-                tag = "$allowRemoteImages:${wrappedHtml.hashCode()}"
+                tag = "$allowRemoteImages:$isDarkTheme:${wrappedHtml.hashCode()}"
                 loadDataWithBaseURL(null, wrappedHtml, "text/html", "UTF-8", null)
             }
         },
         update = { webView ->
             webView.settings.loadsImagesAutomatically = allowRemoteImages
             webView.settings.blockNetworkImage = !allowRemoteImages
-            val tagKey = "$allowRemoteImages:${wrappedHtml.hashCode()}"
+            val tagKey = "$allowRemoteImages:$isDarkTheme:${wrappedHtml.hashCode()}"
             if (webView.tag != tagKey) {
                 webView.tag = tagKey
                 webView.loadDataWithBaseURL(null, wrappedHtml, "text/html", "UTF-8", null)
@@ -654,4 +710,15 @@ private fun SafeEmailHtmlView(
             webView.destroy()
         }
     )
+}
+
+internal fun shouldAllowWebViewResource(url: String?, allowRemoteImages: Boolean): Boolean {
+    if (url.isNullOrBlank()) return false
+    if (url.equals("about:blank", ignoreCase = true)) return true
+    if (!allowRemoteImages) return false
+    val parsed = UrlValidator.validateHttpsUrl(url).getOrNull() ?: return false
+    return runCatching {
+        val addrs = InetAddress.getAllByName(parsed.host)
+        addrs.isNotEmpty() && addrs.all { !UrlValidator.isPrivateOrReserved(it) }
+    }.getOrDefault(false)
 }

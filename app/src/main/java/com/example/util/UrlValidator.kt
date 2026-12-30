@@ -13,16 +13,19 @@ object UrlValidator {
 
     private val BLOCKED_HOST_SUFFIXES = listOf(".local", ".localhost", ".internal", ".arpa")
 
+    private fun tr(de: String, en: String): String =
+        if (Locale.getDefault().language.startsWith("de")) de else en
+
     fun validateHttpsUrl(rawUrl: String): Result<HttpUrl> = runCatching {
         val trimmed = rawUrl.trim()
-        require(trimmed.isNotEmpty()) { "URL darf nicht leer sein." }
+        require(trimmed.isNotEmpty()) { tr("URL darf nicht leer sein.", "URL must not be empty.") }
         val parsed = trimmed.toHttpUrlOrNull()
-            ?: throw IllegalArgumentException("Ungültige URL.")
+            ?: throw IllegalArgumentException(tr("Ungültige URL.", "Invalid URL."))
         require(parsed.scheme.equals("https", ignoreCase = true)) {
-            "Nur verschlüsselte HTTPS-Verbindungen sind erlaubt."
+            tr("Nur verschlüsselte HTTPS-Verbindungen sind erlaubt.", "Only encrypted HTTPS connections are allowed.")
         }
         require(parsed.username.isEmpty() && parsed.password.isEmpty()) {
-            "URLs dürfen keine eingebetteten Zugangsdaten enthalten."
+            tr("URLs dürfen keine eingebetteten Zugangsdaten enthalten.", "URLs must not contain embedded credentials.")
         }
         validatePublicHost(parsed.host).getOrThrow()
         parsed
@@ -30,20 +33,30 @@ object UrlValidator {
 
     fun validatePublicHost(rawHost: String): Result<String> = runCatching {
         val host = rawHost.trim().trimEnd('.').lowercase(Locale.ROOT)
-        require(host.isNotEmpty()) { "Host darf nicht leer sein." }
+        require(host.isNotEmpty()) { tr("Host darf nicht leer sein.", "Host must not be empty.") }
         require(host.none { it.isWhitespace() || it == '\r' || it == '\n' || it == '/' || it == '@' || it == ':' && !host.startsWith("[") }) {
-            "Host enthält ungültige Zeichen."
+            tr("Host enthält ungültige Zeichen.", "Host contains invalid characters.")
         }
         require(host != "localhost" && BLOCKED_HOST_SUFFIXES.none { host.endsWith(it) }) {
-            "Lokale Hostnamen sind aus Sicherheitsgründen blockiert."
+            tr("Lokale Hostnamen sind aus Sicherheitsgründen blockiert.", "Local hostnames are blocked for security reasons.")
         }
 
         val bareHost = host.removePrefix("[").removeSuffix("]")
+        val dotParts = bareHost.split('.')
+        val hasOctalOrHexSegment = dotParts.isNotEmpty() && dotParts.all { seg ->
+            seg.matches(Regex("^0x[0-9a-f]+$")) || seg.matches(Regex("^[0-9]+$"))
+        } && dotParts.any { seg ->
+            seg.startsWith("0x") || (seg.length > 1 && seg.startsWith("0"))
+        }
+        require(!hasOctalOrHexSegment) {
+            tr("Verschleierte IP-Adressen sind nicht erlaubt.", "Obfuscated IP addresses are not allowed.")
+        }
+
         val isNumericLiteral = bareHost.matches(Regex("^[0-9.]+$")) || bareHost.contains(":")
         if (isNumericLiteral) {
             val addr = InetAddress.getByName(bareHost)
             require(!isPrivateOrReserved(addr)) {
-                "Private, Loopback- oder Link-Local-IP-Adressen sind blockiert."
+                tr("Private, Loopback- oder Link-Local-IP-Adressen sind blockiert.", "Private, loopback, or link-local IP addresses are blocked.")
             }
         }
         host
@@ -57,18 +70,33 @@ object UrlValidator {
         }
         val bytes = addr.address
         if (bytes.size == 4) {
-            val b0 = bytes[0].toInt() and 0xFF
-            val b1 = bytes[1].toInt() and 0xFF
-            // 100.64.0.0/10 (CGNAT) and 0.0.0.0/8
-            if (b0 == 0 || (b0 == 100 && b1 in 64..127)) return true
-            // 192.0.0.0/24 and 198.18.0.0/15
-            if (b0 == 192 && b1 == 0 && (bytes[2].toInt() and 0xFF) == 0) return true
-            if (b0 == 198 && (b1 == 18 || b1 == 19)) return true
+            return isPrivateOrReservedV4Bytes(bytes[0].toInt() and 0xFF, bytes[1].toInt() and 0xFF, bytes[2].toInt() and 0xFF)
         } else if (bytes.size == 16) {
-            // IPv6 Unique Local Address fc00::/7
             val b0 = bytes[0].toInt() and 0xFF
             if ((b0 and 0xFE) == 0xFC) return true
+            val isV4Mapped = (0..9).all { bytes[it].toInt() == 0 } &&
+                (bytes[10].toInt() and 0xFF) == 0xFF &&
+                (bytes[11].toInt() and 0xFF) == 0xFF
+            if (isV4Mapped) {
+                return isPrivateOrReservedV4Bytes(
+                    bytes[12].toInt() and 0xFF,
+                    bytes[13].toInt() and 0xFF,
+                    bytes[14].toInt() and 0xFF
+                )
+            }
         }
+        return false
+    }
+
+    private fun isPrivateOrReservedV4Bytes(b0: Int, b1: Int, b2: Int): Boolean {
+        if (b0 == 0 || b0 == 10 || b0 == 127) return true
+        if (b0 == 100 && b1 in 64..127) return true
+        if (b0 == 169 && b1 == 254) return true
+        if (b0 == 172 && b1 in 16..31) return true
+        if (b0 == 192 && b1 == 168) return true
+        if (b0 == 192 && b1 == 0 && b2 == 0) return true
+        if (b0 == 198 && (b1 == 18 || b1 == 19)) return true
+        if (b0 >= 224) return true
         return false
     }
 }

@@ -3,7 +3,7 @@ package com.example.util
 import android.content.Context
 
 /**
- * Stores IMAP credentials locally encrypted with Android Keystore AES-256-GCM.
+ * Stores IMAP/SMTP credentials locally encrypted with Android Keystore AES-256-GCM.
  * Refuses to persist plaintext if Keystore encryption fails.
  */
 class CredentialStore(context: Context) {
@@ -15,9 +15,7 @@ class CredentialStore(context: Context) {
     fun savePassword(accountId: Long, password: String): Boolean {
         if (accountId <= 0L || password.isEmpty()) return false
         val encrypted = CryptoStorage.encrypt(password)
-        if (!CryptoStorage.isEncrypted(encrypted)) {
-            return false
-        }
+        if (!CryptoStorage.isEncrypted(encrypted)) return false
         prefs.edit().putString(keyFor(accountId), encrypted).apply()
         return true
     }
@@ -26,13 +24,8 @@ class CredentialStore(context: Context) {
         if (accountId <= 0L) return null
         val stored = prefs.getString(keyFor(accountId), null) ?: return null
         if (!CryptoStorage.isEncrypted(stored)) return null
-        val decrypted = CryptoStorage.decrypt(stored)
-        return decrypted.takeIf {
-            it.isNotEmpty() && !it.startsWith("[Verschlüsselter") && !it.startsWith("[Beschädigter") && !it.startsWith("[Ungültiger")
-        }
+        return CryptoStorage.decryptOrNull(stored)?.takeIf { it.isNotEmpty() }
     }
-
-    fun hasPassword(accountId: Long): Boolean = getPassword(accountId) != null
 
     fun deletePassword(accountId: Long) {
         prefs.edit()
@@ -49,9 +42,7 @@ class CredentialStore(context: Context) {
             .put("expires_at_ms", tokens.expiresAtMs)
             .toString()
         val encrypted = CryptoStorage.encrypt(json)
-        if (!CryptoStorage.isEncrypted(encrypted)) {
-            return false
-        }
+        if (!CryptoStorage.isEncrypted(encrypted)) return false
         prefs.edit().putString(oauthKeyFor(accountId), encrypted).apply()
         return true
     }
@@ -60,14 +51,7 @@ class CredentialStore(context: Context) {
         if (accountId <= 0L) return null
         val stored = prefs.getString(oauthKeyFor(accountId), null) ?: return null
         if (!CryptoStorage.isEncrypted(stored)) return null
-        val decrypted = CryptoStorage.decrypt(stored)
-        if (decrypted.isEmpty() ||
-            decrypted.startsWith("[Verschlüsselter") ||
-            decrypted.startsWith("[Beschädigter") ||
-            decrypted.startsWith("[Ungültiger")
-        ) {
-            return null
-        }
+        val decrypted = CryptoStorage.decryptOrNull(stored)?.takeIf { it.isNotEmpty() } ?: return null
         return runCatching {
             val obj = org.json.JSONObject(decrypted)
             val access = obj.optString("access_token")
@@ -77,8 +61,6 @@ class CredentialStore(context: Context) {
             else OAuthTokens(accessToken = access, refreshToken = refresh, expiresAtMs = exp)
         }.getOrNull()
     }
-
-    fun hasOAuthTokens(accountId: Long): Boolean = getOAuthTokens(accountId) != null
 
     private fun keyFor(accountId: Long): String = "acct_pw_$accountId"
     private fun oauthKeyFor(accountId: Long): String = "acct_oauth_$accountId"

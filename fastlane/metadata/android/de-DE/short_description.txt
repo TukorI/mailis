@@ -1,1 +1,1 @@
-Datenschutzfreundlicher, minimalistischer Open-Source E-Mail-Client
+Datenschutzfreundliche, schlichte Open-Source-E-Mail-App (IMAP/SMTP)

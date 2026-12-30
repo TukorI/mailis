@@ -1,0 +1,245 @@
+<resources>
+    <string name="app_name">Mailis</string>
+
+    <!-- General -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_close">Close</string>
+    <string name="common_save">Save</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_remove">Remove</string>
+    <string name="common_sign_in">Sign in</string>
+    <string name="common_selected">Selected</string>
+    <string name="common_active">Active</string>
+    <string name="common_disabled">Disabled</string>
+    <string name="common_activate">Enable</string>
+    <string name="common_deactivate">Disable</string>
+    <string name="common_no_subject">(No subject)</string>
+    <string name="common_me">Me</string>
+    <string name="common_unknown">Unknown</string>
+    <string name="common_no_readable_body">(No readable message text)</string>
+
+    <!-- Folders & Sidebar -->
+    <string name="folder_inbox">Inbox</string>
+    <string name="folder_sent">Sent</string>
+    <string name="folder_drafts">Drafts</string>
+    <string name="folder_archive">Archive</string>
+    <string name="folder_trash">Trash</string>
+    <string name="sidebar_title">Mailboxes</string>
+    <string name="sidebar_templates">Templates</string>
+    <string name="sidebar_settings">Settings</string>
+
+    <!-- Inbox -->
+    <string name="inbox_all_mailboxes">All Mailboxes</string>
+    <string name="inbox_accounts_active">%1$d accounts active</string>
+    <string name="inbox_folder_accounts">%1$s • %2$d accounts</string>
+    <string name="inbox_folder_not_signed_in">%1$s • Signed out</string>
+    <string name="inbox_email_not_signed_in">%1$s • Signed out</string>
+    <string name="inbox_open_drawer">Open mailboxes</string>
+    <string name="inbox_open_profile">Open profile &amp; accounts</string>
+    <string name="inbox_refresh">Fetch emails</string>
+    <string name="inbox_settings">Settings</string>
+    <string name="inbox_new_email">New email</string>
+    <string name="inbox_search_hint">Search…</string>
+    <string name="inbox_clear_search">Clear search</string>
+    <string name="inbox_microsoft_sign_in_short">Microsoft sign-in</string>
+    <string name="inbox_oauth_completing">Completing Microsoft sign-in…</string>
+    <string name="inbox_new_messages">%1$d new email(s) fetched.</string>
+    <string name="inbox_empty_folder">No messages in %1$s</string>
+    <string name="inbox_pull_to_refresh">Pull down to refresh</string>
+    <string name="inbox_pull_or_sign_in">Pull down or tap Sign in</string>
+    <string name="inbox_sign_in_now">Sign in now</string>
+    <string name="inbox_sign_in_microsoft">Sign in with Microsoft</string>
+    <string name="inbox_status_signed_in">Signed in</string>
+    <string name="inbox_status_signed_out">Signed out</string>
+    <string name="inbox_profile_sign_in_provider">Sign in to %1$s</string>
+    <string name="inbox_profile_edit">Edit profile &amp; signature</string>
+    <string name="inbox_profile_add_account">Add another account</string>
+    <string name="inbox_login_dialog_title">Sign in to %1$s</string>
+    <string name="inbox_password_label">Password / App password</string>
+    <string name="inbox_to_recipient">To: %1$s</string>
+    <string name="inbox_no_recipient">(No recipient)</string>
+    <string name="inbox_attachment_desc">Attachment</string>
+    <string name="inbox_star_desc">Star</string>
+    <string name="inbox_load_older">Load older messages</string>
+
+    <!-- Swipe actions -->
+    <string name="swipe_archive">Archive</string>
+    <string name="swipe_delete">Delete</string>
+    <string name="swipe_toggle_read">Read / Unread</string>
+    <string name="swipe_star">Star</string>
+    <string name="swipe_none">No action</string>
+
+    <!-- Account setup -->
+    <string name="setup_title">Add account</string>
+    <string name="setup_subtitle">Real IMAP sign-in over TLS</string>
+    <string name="setup_choose_provider">Choose email provider</string>
+    <string name="setup_provider_custom">Custom</string>
+    <string name="setup_display_name_label">Display name (sender name)</string>
+    <string name="setup_display_name_placeholder">e.g. Alex Taylor</string>
+    <string name="setup_email_label">Email address</string>
+    <string name="setup_app_password_label">App password</string>
+    <string name="setup_password_label">Password / App password</string>
+    <string name="setup_app_password_hint">App password required — stored safely in Android Keystore.</string>
+    <string name="setup_password_hint">Stored safely in Android Keystore.</string>
+    <string name="setup_imap_host_label">IMAP server</string>
+    <string name="setup_imap_host_placeholder">e.g. imap.mailbox.org</string>
+    <string name="setup_smtp_host_label">SMTP server</string>
+    <string name="setup_smtp_host_placeholder">e.g. smtp.mailbox.org</string>
+    <string name="setup_port_label">Port</string>
+    <string name="setup_signature_toggle">Append signature</string>
+    <string name="setup_signature_label">Email signature</string>
+    <string name="setup_checking_session">Verifying sign-in…</string>
+    <string name="setup_waiting_browser">Waiting for browser…</string>
+    <string name="setup_checking_login">Checking credentials…</string>
+    <string name="setup_connect_account">Sign in &amp; connect account</string>
+    <string name="setup_error_invalid_email">Please enter a valid email address.</string>
+    <string name="setup_error_invalid_imap_host">Invalid IMAP server: %1$s</string>
+    <string name="setup_error_invalid_imap_port">Please enter a valid IMAP port (default: 993).</string>
+    <string name="setup_error_invalid_smtp_host">Invalid SMTP server: %1$s</string>
+    <string name="setup_error_invalid_smtp_port">Please enter a valid SMTP port (e.g. 465 or 587).</string>
+    <string name="setup_error_missing_password">Please enter your password (or app password).</string>
+    <string name="setup_error_login_failed">IMAP server sign-in failed.</string>
+    <string name="setup_error_duplicate_account">Account %1$s is already set up.</string>
+
+    <!-- Compose & Drafts -->
+    <string name="compose_title_new">New email</string>
+    <string name="compose_title_edit_draft">Edit draft</string>
+    <string name="compose_save_draft">Save as draft</string>
+    <string name="compose_send">Send</string>
+    <string name="compose_from">From</string>
+    <string name="compose_to">To (Recipient)</string>
+    <string name="compose_subject">Subject</string>
+    <string name="compose_template">Template</string>
+    <string name="compose_files">Files</string>
+    <string name="compose_photos">Photos</string>
+    <string name="compose_bold">Bold</string>
+    <string name="compose_italic">Italic</string>
+    <string name="compose_list">List</string>
+    <string name="compose_link">Insert link</string>
+    <string name="compose_code">Code</string>
+    <string name="compose_preview">Preview</string>
+    <string name="compose_no_preview">_No preview available_</string>
+    <string name="compose_body_hint">Write message (Markdown supported)…</string>
+    <string name="compose_request_read_receipt">Request read receipt</string>
+    <string name="compose_signature_this_email">Signature for this email</string>
+    <string name="compose_signature_active">Signature active</string>
+    <string name="compose_signature_inactive">Signature disabled</string>
+    <string name="compose_link_placeholder">Link text</string>
+    <string name="compose_insert_template">Insert template</string>
+    <string name="compose_no_templates">No templates saved.</string>
+    <string name="compose_error_invalid_recipient">Please enter valid recipient address(es).</string>
+    <string name="compose_error_empty_draft">Please add a recipient, subject, text, or attachment.</string>
+    <string name="compose_error_draft_save">Could not save draft.</string>
+    <string name="compose_error_send_failed">Could not send email via SMTP.</string>
+
+    <!-- Message detail -->
+    <string name="detail_title">Email details</string>
+    <string name="detail_move_to_trash">Move to trash</string>
+    <string name="detail_delete_forever">Delete permanently</string>
+    <string name="detail_not_found">Message not found or deleted.</string>
+    <string name="detail_read_receipt_sent">Read receipt sent</string>
+    <string name="detail_read_receipt_requested">Sender requested a read receipt</string>
+    <string name="detail_send_receipt">Send</string>
+    <string name="detail_receipt_failed">Failed to send.</string>
+    <string name="detail_attachments_count">Attachments (%1$d)</string>
+    <string name="detail_open_attachment">Open attachment</string>
+    <string name="detail_attachment_unsafe">Attachment cannot be opened directly for security reasons.</string>
+    <string name="detail_attachment_no_app">No app available to open file or missing permission.</string>
+    <string name="detail_attachment_server_only">Attachment on server (download not yet supported)</string>
+    <string name="detail_images_blocked">External images blocked for privacy</string>
+    <string name="detail_load_images">Load images</string>
+    <string name="detail_view_html">HTML view</string>
+    <string name="detail_view_plain">Plain-text view</string>
+    <string name="detail_translator_title">Translator (LibreTranslate)</string>
+    <string name="detail_translate_button">Translate into selected language</string>
+    <string name="detail_translate_failed">Translation failed</string>
+    <string name="detail_reply">Reply</string>
+    <string name="detail_write_again">Write again</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_account_signature">Account &amp; signature</string>
+    <string name="settings_display_name">Display name</string>
+    <string name="settings_signature_subtitle_active">Enabled (e.g. "Sent with Mailis")</string>
+    <string name="settings_signature_text">Signature text</string>
+    <string name="settings_changes_saved">Changes saved.</string>
+    <string name="settings_unified_title">Combine all mailboxes</string>
+    <string name="settings_unified_subtitle">Unified Inbox for multiple accounts</string>
+    <string name="settings_theme_title">Appearance</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_swipe_title">Swipe gestures</string>
+    <string name="settings_swipe_left">Swipe left</string>
+    <string name="settings_swipe_right">Swipe right</string>
+    <string name="settings_manage_templates">Manage email templates</string>
+    <string name="settings_add_account">Add another email account</string>
+    <string name="settings_translator_title">Translator server (LibreTranslate)</string>
+    <string name="settings_translator_desc">Optional: Self-hosted instance without a key. Leave empty to hide the translator (the public libretranslate.com server requires a paid API key).</string>
+    <string name="settings_translator_url_label">HTTPS server URL (optional)</string>
+    <string name="settings_translator_url_placeholder">e.g. https://translate.yourdomain.org/translate</string>
+    <string name="settings_translator_hidden">Translator hidden.</string>
+    <string name="settings_translator_saved">Server URL saved safely.</string>
+    <string name="settings_translator_invalid">Invalid HTTPS URL.</string>
+    <string name="settings_translator_public_blocked">The public libretranslate.com server requires a paid API key. Please enter your own instance or leave empty.</string>
+    <string name="settings_support_title">Support Mailis</string>
+    <string name="settings_support_subtitle">Voluntary donation via Buy Me a Coffee (opens in browser)</string>
+    <string name="settings_support_open_desc">Open support link in browser</string>
+    <string name="settings_remove_account">Remove account from Mailis</string>
+    <string name="settings_remove_account_subtitle">Deletes local credentials &amp; cached copies on this device</string>
+    <string name="settings_remove_account_dialog_title">Remove account?</string>
+    <string name="settings_remove_account_dialog_body">Account %1$s and locally cached messages and credentials will be removed from this device. Emails on the server remain untouched.</string>
+
+    <!-- Templates -->
+    <string name="templates_title">Email templates</string>
+    <string name="templates_new">New template</string>
+    <string name="templates_edit">Edit template</string>
+    <string name="templates_empty">No templates saved yet.</string>
+    <string name="templates_field_title">Title</string>
+    <string name="templates_field_content">Text (Markdown supported)</string>
+    <string name="templates_error_empty">Please enter both title and text.</string>
+    <string name="default_signature">--\nSent with Mailis</string>
+    <string name="default_template_1_title">Quick confirmation</string>
+    <string name="default_template_1_body">Hello,\n\nthank you for your message. I have received everything and will get back to you **as soon as possible**.</string>
+    <string name="default_template_2_title">Meeting proposal</string>
+    <string name="default_template_2_body">Hello,\n\nwould one of the following times work for a brief call?\n- Tuesday, 10:00 AM\n- Thursday, 2:30 PM</string>
+
+    <!-- Translator languages -->
+    <string name="lang_de">German</string>
+    <string name="lang_en">English</string>
+    <string name="lang_fr">French</string>
+    <string name="lang_es">Spanish</string>
+    <string name="lang_it">Italian</string>
+
+    <!-- Attachments -->
+    <string name="attachment_unknown_size">Unknown size</string>
+    <string name="attachment_default_name">Attachment</string>
+
+    <!-- System & network messages -->
+    <string name="error_oauth_browser">Could not open browser for Microsoft sign-in.</string>
+    <string name="error_oauth_failed">Microsoft sign-in failed.</string>
+    <string name="error_account_not_found">Account not found.</string>
+    <string name="error_imap_xoauth_rejected">IMAP sign-in with Microsoft rejected.</string>
+    <string name="error_keystore_token_save">Could not store session securely in Android Keystore.</string>
+    <string name="error_keystore_token_refresh">Could not store refreshed session securely in Android Keystore.</string>
+    <string name="error_keystore_password_save">Could not store password securely in Android Keystore.</string>
+    <string name="error_oauth_no_email">No email address received from Microsoft. Please enter your email.</string>
+    <string name="error_server_login_failed">Server sign-in failed.</string>
+    <string name="error_auth_required">Sign-in required.</string>
+    <string name="error_fetch_failed">Failed to fetch from server.</string>
+    <string name="error_oauth_required">Please sign in to %1$s with Microsoft first.</string>
+    <string name="error_oauth_expired">Microsoft session for %1$s expired. Please sign in again.</string>
+    <string name="error_password_missing">Signed out. Please enter password for %1$s.</string>
+    <string name="error_account_not_signed_in">Account is not signed in.</string>
+    <string name="error_smtp_send_failed">SMTP sending failed.</string>
+    <string name="error_attachment_invalid_uri">Attachment "%1$s" has no valid file path.</string>
+    <string name="error_attachment_unreadable">Could not read attachment "%1$s".</string>
+    <string name="error_attachment_too_large">Attachments exceed the 15 MB total limit.</string>
+    <string name="error_imap_sync_change">Could not sync change with IMAP server.</string>
+    <string name="error_receipt_no_account">No matching account found to send from.</string>
+    <string name="error_receipt_send_failed">Could not send read receipt via SMTP.</string>
+    <string name="receipt_subject_prefix">Read receipt: %1$s</string>
+    <string name="receipt_body">The message "%1$s" was opened by %2$s.</string>
+</resources>
