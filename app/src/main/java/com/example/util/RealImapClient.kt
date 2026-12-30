@@ -143,6 +143,70 @@ object RealImapClient {
         }
     }
 
+    suspend fun setFlag(
+        rawHost: String,
+        port: Int = 993,
+        email: String,
+        auth: ImapAuth,
+        logicalFolder: String,
+        uid: Long,
+        flag: String,
+        add: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(uid > 0L) { "Ungültige Server-UID." }
+            require(flag == "\\Seen" || flag == "\\Flagged") { "Nicht unterstütztes IMAP-Flag." }
+            withAuthenticatedSession(rawHost, port, email, auth) { session, _ ->
+                val remoteMailbox = resolveRemoteMailbox(session, logicalFolder)
+                    ?: throw IllegalStateException("Ordner $logicalFolder auf dem IMAP-Server nicht gefunden.")
+                if (!selectMailboxOk(session, remoteMailbox)) {
+                    throw IllegalStateException("Ordner $remoteMailbox konnte nicht geöffnet werden.")
+                }
+                val op = if (add) "+FLAGS.SILENT" else "-FLAGS.SILENT"
+                executeTaggedCommand(session, "UID STORE $uid $op ($flag)", "Flag-Änderung fehlgeschlagen")
+            }
+        }
+    }
+
+    suspend fun moveOrDeleteMessage(
+        rawHost: String,
+        port: Int = 993,
+        email: String,
+        auth: ImapAuth,
+        sourceLogicalFolder: String,
+        uid: Long,
+        targetLogicalFolder: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(uid > 0L) { "Ungültige Server-UID." }
+            withAuthenticatedSession(rawHost, port, email, auth) { session, _ ->
+                val sourceMailbox = resolveRemoteMailbox(session, sourceLogicalFolder)
+                    ?: throw IllegalStateException("Quellordner $sourceLogicalFolder nicht gefunden.")
+                if (!selectMailboxOk(session, sourceMailbox)) {
+                    throw IllegalStateException("Ordner $sourceMailbox konnte nicht geöffnet werden.")
+                }
+
+                if (targetLogicalFolder == null) {
+                    executeTaggedCommand(session, "UID STORE $uid +FLAGS.SILENT (\\Deleted)", "Löschen markieren fehlgeschlagen")
+                    executeTaggedCommand(session, "EXPUNGE", "Endgültiges Löschen fehlgeschlagen")
+                } else {
+                    val targetMailbox = resolveRemoteMailbox(session, targetLogicalFolder)
+                        ?: throw IllegalStateException("Zielordner $targetLogicalFolder auf dem IMAP-Server nicht gefunden.")
+                    if (targetMailbox.equals(sourceMailbox, ignoreCase = true)) return@withAuthenticatedSession
+
+                    val moveTag = session.nextTag()
+                    session.send("$moveTag UID MOVE $uid ${quoteImap(targetMailbox)}")
+                    val movedOk = readUntilTaggedOk(session, moveTag).first
+                    if (!movedOk) {
+                        executeTaggedCommand(session, "UID COPY $uid ${quoteImap(targetMailbox)}", "Kopieren in $targetMailbox fehlgeschlagen")
+                        executeTaggedCommand(session, "UID STORE $uid +FLAGS.SILENT (\\Deleted)", "Als gelöscht markieren fehlgeschlagen")
+                        executeTaggedCommand(session, "EXPUNGE", "Entfernen aus $sourceMailbox fehlgeschlagen")
+                    }
+                }
+            }
+        }
+    }
+
     private fun <T> withAuthenticatedSession(
         rawHost: String,
         port: Int,
@@ -275,10 +339,10 @@ object RealImapClient {
         }
 
         val (specialFlag, fallbacks) = when (logicalFolder.uppercase(Locale.ROOT)) {
-            "SENT" -> "\\Sent" to listOf("Sent", "Gesendet", "Sent Messages", "Sent Items", "[Gmail]/Sent Mail")
-            "DRAFTS" -> "\\Drafts" to listOf("Drafts", "Entwürfe", "Entwuerfe", "[Gmail]/Drafts")
-            "ARCHIVE" -> "\\Archive" to listOf("Archive", "Archiv", "[Gmail]/All Mail")
-            "TRASH" -> "\\Trash" to listOf("Trash", "Papierkorb", "Deleted", "Deleted Items", "[Gmail]/Trash")
+            "SENT" -> "\\Sent" to listOf("Sent", "Gesendet", "Sent Messages", "Sent Items", "Sent Mail", "INBOX.Sent", "[Gmail]/Sent Mail", "[Gmail]/Gesendet")
+            "DRAFTS" -> "\\Drafts" to listOf("Drafts", "Draft", "Entwürfe", "Entwuerfe", "INBOX.Drafts", "[Gmail]/Drafts", "[Gmail]/Entwürfe")
+            "ARCHIVE" -> "\\Archive" to listOf("Archive", "Archiv", "INBOX.Archive", "[Gmail]/All Mail", "[Gmail]/Alle Nachrichten")
+            "TRASH" -> "\\Trash" to listOf("Trash", "Papierkorb", "Deleted", "Deleted Items", "Deleted Messages", "INBOX.Trash", "[Gmail]/Trash", "[Gmail]/Papierkorb")
             else -> return null
         }
 
@@ -320,6 +384,33 @@ object RealImapClient {
         }
         if (!ok) return 0
         return exists
+    }
+
+    private fun selectMailboxOk(session: ImapSession, mailbox: String): Boolean {
+        val tag = session.nextTag()
+        session.send("$tag SELECT ${quoteImap(mailbox)}")
+        return readUntilTaggedOk(session, tag).first
+    }
+
+    private fun executeTaggedCommand(session: ImapSession, command: String, errorPrefix: String) {
+        val tag = session.nextTag()
+        session.send("$tag $command")
+        val (ok, line) = readUntilTaggedOk(session, tag)
+        if (!ok) {
+            throw IllegalStateException("$errorPrefix: ${line.substringAfter(" ", "Unbekannter IMAP-Fehler").take(160)}")
+        }
+    }
+
+    private fun readUntilTaggedOk(session: ImapSession, tag: String): Pair<Boolean, String> {
+        var lines = 0
+        while (lines < MAX_RESPONSE_LINES) {
+            val line = session.readLine() ?: break
+            lines++
+            if (line.startsWith("$tag ")) {
+                return line.startsWith("$tag OK", ignoreCase = true) to line
+            }
+        }
+        return false to ""
     }
 
     private fun parseFetchResponses(

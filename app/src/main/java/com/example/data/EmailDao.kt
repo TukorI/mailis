@@ -42,6 +42,15 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE accountId = :accountId AND folder = :folder AND serverUid = :serverUid LIMIT 1")
     suspend fun findByServerUid(accountId: Long, folder: String, serverUid: Long): MessageEntity?
 
+    @Query("SELECT * FROM messages WHERE accountId = :accountId AND folder = :folder AND serverUid IS NULL AND senderEmail = :senderEmail AND subject = :subject AND timestamp = :timestamp LIMIT 1")
+    suspend fun findLocalMovedMatch(
+        accountId: Long,
+        folder: String,
+        senderEmail: String,
+        subject: String,
+        timestamp: Long
+    ): MessageEntity?
+
     @Query("SELECT * FROM messages")
     suspend fun getAllMessagesOnce(): List<MessageEntity>
 

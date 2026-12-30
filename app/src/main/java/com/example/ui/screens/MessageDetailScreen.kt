@@ -33,10 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -78,16 +75,12 @@ import com.example.data.MessageEntity
 import com.example.ui.EmailViewModel
 import com.example.ui.theme.MailisBlue
 import com.example.ui.theme.MailisGreen
-import com.example.ui.theme.MailisOrange
 import com.example.ui.theme.MailisRed
 import com.example.ui.theme.MailisSecondaryLabel
 import com.example.util.MarkdownFormatter
-import com.example.util.PgpUtils
 import com.example.util.RealImapClient
 import com.example.util.TranslatorClient
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,9 +97,10 @@ fun MessageDetailScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var message by remember { mutableStateOf<MessageEntity?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-    var isDecrypted by remember { mutableStateOf(false) }
-    var isLocalUnlocked by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
+    var isSendingReceipt by remember { mutableStateOf(false) }
+    var receiptError by remember { mutableStateOf<String?>(null) }
 
     var selectedLang by remember { mutableStateOf("de") }
     var translatedText by remember { mutableStateOf<String?>(null) }
@@ -115,11 +109,10 @@ fun MessageDetailScreen(
 
     LaunchedEffect(messageId) {
         isLoading = true
-        isDecrypted = false
-        isLocalUnlocked = false
         translatedText = null
         translationError = null
         attachmentError = null
+        receiptError = null
         val loaded = viewModel.getMessageById(messageId)
         message = loaded
         isLoading = false
@@ -144,17 +137,23 @@ fun MessageDetailScreen(
                 },
                 actions = {
                     IconButton(
+                        enabled = !isDeleting && currentMsg != null,
                         onClick = {
+                            val msg = currentMsg ?: return@IconButton
+                            isDeleting = true
                             scope.launch {
-                                currentMsg?.let {
-                                    viewModel.deleteMessage(it.id)
-                                    onBack()
-                                }
+                                viewModel.trashOrDeleteMessage(msg)
+                                isDeleting = false
+                                onBack()
                             }
                         },
                         modifier = Modifier.testTag("detail_delete_button")
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = MailisRed)
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = if (currentMsg?.folder == "TRASH") "Endgültig löschen" else "In Papierkorb",
+                            tint = MailisRed
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -179,11 +178,10 @@ fun MessageDetailScreen(
                 }
             }
         } else {
-            val isExpired = currentMsg.expiresAt != null && System.currentTimeMillis() > currentMsg.expiresAt
             val attachments = remember(currentMsg.attachmentName) {
                 AttachmentItem.decodeList(currentMsg.attachmentName)
             }
-            val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY) }
+            val isPgpArmored = currentMsg.body.contains("-----BEGIN PGP MESSAGE-----")
 
             Column(
                 modifier = Modifier
@@ -234,7 +232,7 @@ fun MessageDetailScreen(
                         )
                     }
 
-                    if (currentMsg.isEncrypted || currentMsg.pgpStatus == "VALID" || currentMsg.pgpStatus == "ENCRYPTED") {
+                    if (isPgpArmored) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = MailisGreen.copy(alpha = 0.15f)
@@ -246,7 +244,7 @@ fun MessageDetailScreen(
                                 Icon(Icons.Default.Lock, contentDescription = null, tint = MailisGreen, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (currentMsg.isEncrypted) "PGP Verschlüsselt" else "PGP Signiert",
+                                    text = "PGP-Nachricht",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MailisGreen
@@ -256,87 +254,68 @@ fun MessageDetailScreen(
                     }
                 }
 
-                // Expiry Badge
-                if (currentMsg.expiresAt != null) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isExpired) MailisRed.copy(alpha = 0.15f) else MailisOrange.copy(alpha = 0.15f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Timer,
-                                contentDescription = null,
-                                tint = if (isExpired) MailisRed else MailisOrange,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isExpired) {
-                                    "Diese Nachricht ist abgelaufen (${dateFormatter.format(Date(currentMsg.expiresAt))})."
-                                } else {
-                                    "Läuft ab am ${dateFormatter.format(Date(currentMsg.expiresAt))}"
-                                },
-                                fontSize = 12.sp,
-                                color = if (isExpired) MailisRed else MailisOrange,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-
-                // Read Receipt Banner
                 if (currentMsg.requestReadReceipt && currentMsg.folder == "INBOX") {
                     Card(
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(
-                                    if (currentMsg.readReceiptConfirmed) Icons.Default.CheckCircle else Icons.Default.MarkEmailRead,
-                                    contentDescription = null,
-                                    tint = if (currentMsg.readReceiptConfirmed) MailisGreen else MailisBlue,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (currentMsg.readReceiptConfirmed) {
-                                        "Lesebestätigung gesendet"
-                                    } else {
-                                        "Absender bittet um Lesebestätigung"
-                                    },
-                                    fontSize = 13.sp
-                                )
-                            }
-                            if (!currentMsg.readReceiptConfirmed) {
-                                TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val account = accounts.find { it.id == currentMsg.accountId } ?: accounts.firstOrNull()
-                                            viewModel.confirmReadReceipt(currentMsg, account)
-                                            message = currentMsg.copy(readReceiptConfirmed = true)
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(
+                                        if (currentMsg.readReceiptConfirmed) Icons.Default.CheckCircle else Icons.Default.MarkEmailRead,
+                                        contentDescription = null,
+                                        tint = if (currentMsg.readReceiptConfirmed) MailisGreen else MailisBlue,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (currentMsg.readReceiptConfirmed) {
+                                            "Lesebestätigung gesendet"
+                                        } else {
+                                            "Absender bittet um Lesebestätigung"
+                                        },
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                if (!currentMsg.readReceiptConfirmed) {
+                                    TextButton(
+                                        enabled = !isSendingReceipt,
+                                        onClick = {
+                                            isSendingReceipt = true
+                                            receiptError = null
+                                            scope.launch {
+                                                val account = accounts.find { it.id == currentMsg.accountId } ?: accounts.firstOrNull()
+                                                viewModel.confirmReadReceipt(currentMsg, account)
+                                                    .onSuccess {
+                                                        message = currentMsg.copy(readReceiptConfirmed = true)
+                                                    }
+                                                    .onFailure { err ->
+                                                        receiptError = err.localizedMessage ?: "Senden fehlgeschlagen."
+                                                    }
+                                                isSendingReceipt = false
+                                            }
+                                        }
+                                    ) {
+                                        if (isSendingReceipt) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MailisBlue)
+                                        } else {
+                                            Text("Senden", color = MailisBlue, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                ) {
-                                    Text("Senden", color = MailisBlue, fontWeight = FontWeight.Bold)
                                 }
+                            }
+                            if (receiptError != null) {
+                                Text(receiptError!!, fontSize = 12.sp, color = MailisRed)
                             }
                         }
                     }
                 }
 
-                // Real Attachments List (no hardcoded fake PDF!)
                 if (attachments.isNotEmpty()) {
                     Card(
                         shape = RoundedCornerShape(12.dp),
@@ -387,165 +366,104 @@ fun MessageDetailScreen(
                     }
                 }
 
-                // Local Protection Gate or Expired Gate
-                if (isExpired) {
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(Icons.Default.Timer, contentDescription = null, tint = MailisRed, modifier = Modifier.size(36.dp))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("Inhalt wegen Verfallsdatum ausgeblendet.", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                } else if (currentMsg.isLocalProtected && !isLocalUnlocked) {
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(Icons.Default.Security, contentDescription = null, tint = MailisOrange, modifier = Modifier.size(36.dp))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("Lokaler Leseschutz aktiv", fontWeight = FontWeight.SemiBold)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = { isLocalUnlocked = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = MailisOrange)
-                            ) {
-                                Text("Nachricht anzeigen")
-                            }
-                        }
-                    }
-                } else {
-                    val hasHtml = !currentMsg.isEncrypted && !currentMsg.bodyHtml.isNullOrBlank()
-                    var showPlainText by remember(currentMsg.id) { mutableStateOf(false) }
-                    var allowRemoteImages by remember(currentMsg.id) { mutableStateOf(false) }
+                val hasHtml = !currentMsg.bodyHtml.isNullOrBlank()
+                var showPlainText by remember(currentMsg.id) { mutableStateOf(false) }
+                var allowRemoteImages by remember(currentMsg.id) { mutableStateOf(false) }
+                val plainBody = remember(currentMsg.body) { RealImapClient.cleanPlainText(currentMsg.body) }
 
-                    val plainBody = if (isDecrypted || !currentMsg.isEncrypted) {
-                        val raw = if (currentMsg.isEncrypted) PgpUtils.decryptMessage(currentMsg.body, "local-key") else currentMsg.body
-                        RealImapClient.cleanPlainText(raw)
-                    } else {
-                        "Diese Nachricht ist Ende-zu-Ende PGP verschlüsselt.\nTippen Sie unten auf Entschlüsseln."
+                if (hasHtml) {
+                    val html = currentMsg.bodyHtml.orEmpty()
+                    val hasRemoteImages = remember(html) {
+                        Regex("(?i)(<img[^>]+src\\s*=\\s*[\"']?https?://|url\\s*\\(\\s*[\"']?https?://)").containsMatchIn(html)
                     }
-
-                    if (hasHtml) {
-                        val html = currentMsg.bodyHtml.orEmpty()
-                        val hasRemoteImages = remember(html) {
-                            Regex("(?i)(<img[^>]+src\\s*=\\s*[\"']?https?://|url\\s*\\(\\s*[\"']?https?://)").containsMatchIn(html)
-                        }
-                        if (hasRemoteImages && !allowRemoteImages && !showPlainText) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MailisBlue.copy(alpha = 0.14f),
-                                modifier = Modifier.fillMaxWidth()
+                    if (hasRemoteImages && !allowRemoteImages && !showPlainText) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MailisBlue.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Default.Image, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            text = "Externe Bilder aus Datenschutzgründen blockiert",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                    TextButton(
-                                        onClick = { allowRemoteImages = true },
-                                        modifier = Modifier.testTag("detail_load_images_button")
-                                    ) {
-                                        Text("Bilder laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MailisBlue)
-                                    }
+                                    Icon(Icons.Default.Image, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = "Externe Bilder aus Datenschutzgründen blockiert",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { allowRemoteImages = true },
+                                    modifier = Modifier.testTag("detail_load_images_button")
+                                ) {
+                                    Text("Bilder laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MailisBlue)
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(onClick = { showPlainText = !showPlainText }) {
-                                Text(
-                                    text = if (showPlainText) "HTML-Ansicht" else "Nur-Text-Ansicht",
-                                    fontSize = 12.sp,
-                                    color = MailisBlue
-                                )
-                            }
-                        }
                     }
-
-                    if (hasHtml && !showPlainText) {
-                        Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
-                        ) {
-                            SafeEmailHtmlView(
-                                html = currentMsg.bodyHtml.orEmpty(),
-                                allowRemoteImages = allowRemoteImages,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    } else {
-                        // Markdown / cleaned plain-text rendered body
-                        val annotatedBody = remember(plainBody) {
-                            MarkdownFormatter.parseToAnnotatedString(
-                                markdown = plainBody,
-                                linkColor = MailisBlue,
-                                codeBg = Color.Gray.copy(alpha = 0.2f)
-                            )
-                        }
-
-                        Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { showPlainText = !showPlainText }) {
                             Text(
-                                text = annotatedBody,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 22.sp
+                                text = if (showPlainText) "HTML-Ansicht" else "Nur-Text-Ansicht",
+                                fontSize = 12.sp,
+                                color = MailisBlue
                             )
                         }
                     }
+                }
 
-                    if (currentMsg.isEncrypted && !isDecrypted) {
-                        Button(
-                            onClick = { isDecrypted = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MailisGreen)
-                        ) {
-                            Icon(Icons.Default.VpnKey, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Mit privatem PGP-Schlüssel entschlüsseln")
-                        }
+                if (hasHtml && !showPlainText) {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                    ) {
+                        SafeEmailHtmlView(
+                            html = currentMsg.bodyHtml.orEmpty(),
+                            allowRemoteImages = allowRemoteImages,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else {
+                    val annotatedBody = remember(plainBody) {
+                        MarkdownFormatter.parseToAnnotatedString(
+                            markdown = plainBody,
+                            linkColor = MailisBlue,
+                            codeBg = Color.Gray.copy(alpha = 0.2f)
+                        )
                     }
 
-                    // Show In-App Translator only when a custom self-hosted LibreTranslate server is configured
-                    val hasCustomTranslator = settings.translatorEndpoint.isNotBlank() &&
-                        !settings.translatorEndpoint.equals("https://libretranslate.com/translate", ignoreCase = true)
-                    if (hasCustomTranslator) Card(
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Text(
+                            text = annotatedBody,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            lineHeight = 22.sp
+                        )
+                    }
+                }
+
+                val hasCustomTranslator = settings.translatorEndpoint.isNotBlank() &&
+                    !settings.translatorEndpoint.equals("https://libretranslate.com/translate", ignoreCase = true)
+                if (hasCustomTranslator) {
+                    Card(
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
@@ -581,7 +499,7 @@ fun MessageDetailScreen(
                                         isTranslating = false
                                     }
                                 },
-                                enabled = !isTranslating && (!currentMsg.isEncrypted || isDecrypted),
+                                enabled = !isTranslating,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.testTag("detail_translate_button")
                             ) {
@@ -602,30 +520,42 @@ fun MessageDetailScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                val replyTarget = remember(currentMsg.folder, currentMsg.senderEmail, currentMsg.recipient) {
+                    val raw = if (currentMsg.folder == "SENT") currentMsg.recipient else currentMsg.senderEmail
+                    extractEmailAddress(raw)
+                }
 
-                Button(
-                    onClick = {
-                        val replySubject = if (currentMsg.subject.startsWith("Re:", ignoreCase = true)) {
-                            currentMsg.subject
-                        } else {
-                            "Re: ${currentMsg.subject}"
-                        }
-                        onReply(currentMsg.accountId, currentMsg.senderEmail, replySubject)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("detail_reply_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MailisBlue)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Antworten")
+                if (replyTarget.contains("@")) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val replySubject = if (currentMsg.subject.startsWith("Re:", ignoreCase = true)) {
+                                currentMsg.subject
+                            } else {
+                                "Re: ${currentMsg.subject}"
+                            }
+                            onReply(currentMsg.accountId, replyTarget, replySubject)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("detail_reply_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MailisBlue)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (currentMsg.folder == "SENT") "Erneut schreiben" else "Antworten")
+                    }
                 }
             }
         }
     }
+}
+
+private fun extractEmailAddress(raw: String): String {
+    val trimmed = raw.trim()
+    val angle = Regex("<([^>]+)>").find(trimmed)?.groupValues?.getOrNull(1)
+    return (angle ?: trimmed).trim()
 }
 
 @Composable

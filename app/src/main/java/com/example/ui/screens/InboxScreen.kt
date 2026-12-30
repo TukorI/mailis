@@ -44,8 +44,6 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -99,11 +98,10 @@ import com.example.data.AccountEntity
 import com.example.data.MessageEntity
 import com.example.data.SwipeAction
 import com.example.ui.EmailViewModel
+import com.example.ui.OAuthUiState
 import com.example.ui.SyncState
 import com.example.ui.theme.MailisBlue
 import com.example.ui.theme.MailisGreen
-import androidx.compose.ui.platform.LocalContext
-import com.example.ui.OAuthUiState
 import com.example.ui.theme.MailisOrange
 import com.example.ui.theme.MailisRed
 import com.example.ui.theme.MailisSecondaryLabel
@@ -122,8 +120,8 @@ fun InboxScreen(
     account: AccountEntity,
     viewModel: EmailViewModel,
     onNavigateToCompose: () -> Unit,
+    onOpenDraft: (Long, Long) -> Unit,
     onNavigateToMessage: (Long) -> Unit,
-    onNavigateToPgp: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToTemplates: () -> Unit = {},
     onSwitchAccount: (Long) -> Unit = {},
@@ -147,20 +145,20 @@ fun InboxScreen(
     }
     var selectedTab by remember(account.id) { mutableIntStateOf(0) }
     var searchQuery by remember(account.id) { mutableStateOf("") }
-    var showLoginDialog by remember { mutableStateOf(false) }
+    var loginTargetAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showProfileSheet by remember { mutableStateOf(false) }
     var loginPassword by remember { mutableStateOf("") }
 
-    fun triggerLogin() {
-        if (account.isMicrosoftOAuth()) {
+    fun triggerLogin(target: AccountEntity = account) {
+        if (target.isMicrosoftOAuth()) {
             viewModel.startMicrosoftOAuth(
                 context = context,
-                loginHint = account.email,
-                targetAccountId = account.id
+                loginHint = target.email,
+                targetAccountId = target.id
             )
         } else {
             loginPassword = ""
-            showLoginDialog = true
+            loginTargetAccount = target
         }
     }
 
@@ -180,12 +178,13 @@ fun InboxScreen(
             it.subject.contains(searchQuery, ignoreCase = true) ||
                 it.senderName.contains(searchQuery, ignoreCase = true) ||
                 it.senderEmail.contains(searchQuery, ignoreCase = true) ||
+                it.recipient.contains(searchQuery, ignoreCase = true) ||
                 it.body.contains(searchQuery, ignoreCase = true)
         }
     }
 
-    val displayName = remember(account.displayName, account.email, settings.isUnifiedInbox) {
-        if (settings.isUnifiedInbox) {
+    val displayName = remember(account.displayName, account.email, settings.isUnifiedInbox, allAccounts.size) {
+        if (settings.isUnifiedInbox && allAccounts.size > 1) {
             "Alle Postfächer"
         } else {
             account.displayName.ifBlank {
@@ -207,7 +206,11 @@ fun InboxScreen(
         val sidebarContent: @Composable (onItemSelected: () -> Unit) -> Unit = { closeDrawer ->
             MailboxSidebar(
                 displayName = displayName,
-                email = account.email,
+                email = if (settings.isUnifiedInbox && allAccounts.size > 1) {
+                    "${allAccounts.size} Konten aktiv"
+                } else {
+                    account.email
+                },
                 isAuthenticated = account.isAuthenticated,
                 folders = folders,
                 selectedIndex = selectedTab,
@@ -216,10 +219,6 @@ fun InboxScreen(
                     selectedTab = index
                     viewModel.clearSyncState()
                     closeDrawer()
-                },
-                onOpenPgp = {
-                    closeDrawer()
-                    onNavigateToPgp()
                 },
                 onOpenTemplates = {
                     closeDrawer()
@@ -275,20 +274,29 @@ fun InboxScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (account.isAuthenticated) {
-                                        currentFolder.label
-                                    } else {
-                                        "${currentFolder.label} • Nicht angemeldet"
+                                    text = when {
+                                        settings.isUnifiedInbox && allAccounts.size > 1 ->
+                                            "${currentFolder.label} • ${allAccounts.size} Konten"
+                                        account.isAuthenticated ->
+                                            currentFolder.label
+                                        else ->
+                                            "${currentFolder.label} • Nicht angemeldet"
                                     },
                                     fontSize = 12.sp,
-                                    color = if (account.isAuthenticated) MailisSecondaryLabel else MailisOrange,
+                                    color = if (account.isAuthenticated || (settings.isUnifiedInbox && allAccounts.size > 1)) {
+                                        MailisSecondaryLabel
+                                    } else {
+                                        MailisOrange
+                                    },
                                     maxLines = 1
                                 )
                             }
                         },
                         actions = {
                             IconButton(
-                                onClick = { viewModel.syncFolder(account, currentFolder.key) },
+                                onClick = {
+                                    viewModel.syncScope(account, currentFolder.key, settings.isUnifiedInbox)
+                                },
                                 enabled = !isRefreshing,
                                 modifier = Modifier.testTag("inbox_refresh_button")
                             ) {
@@ -345,9 +353,9 @@ fun InboxScreen(
                         singleLine = true
                     )
 
-                    // Honest sync status / error / sign-in prompt banner
                     when (val state = syncState) {
                         is SyncState.NeedsPassword -> {
+                            val targetAcc = allAccounts.find { it.id == state.accountId } ?: account
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MailisOrange.copy(alpha = 0.14f),
@@ -366,11 +374,11 @@ fun InboxScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     TextButton(
-                                        onClick = { triggerLogin() },
+                                        onClick = { triggerLogin(targetAcc) },
                                         modifier = Modifier.testTag("inbox_login_button")
                                     ) {
                                         Text(
-                                            text = if (account.isMicrosoftOAuth()) "Microsoft Login" else "Anmelden",
+                                            text = if (targetAcc.isMicrosoftOAuth()) "Microsoft Login" else "Anmelden",
                                             color = MailisBlue,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -477,7 +485,9 @@ fun InboxScreen(
 
                     PullToRefreshBox(
                         isRefreshing = isRefreshing,
-                        onRefresh = { viewModel.syncFolder(account, currentFolder.key) },
+                        onRefresh = {
+                            viewModel.syncScope(account, currentFolder.key, settings.isUnifiedInbox)
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .weight(1f)
@@ -491,8 +501,7 @@ fun InboxScreen(
                             if (filteredMessages.isEmpty()) {
                                 item {
                                     Box(
-                                        modifier = Modifier
-                                            .fillParentMaxSize(),
+                                        modifier = Modifier.fillParentMaxSize(),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -521,7 +530,7 @@ fun InboxScreen(
                                             if (!account.isAuthenticated) {
                                                 Spacer(modifier = Modifier.height(10.dp))
                                                 TextButton(
-                                                    onClick = { triggerLogin() }
+                                                    onClick = { triggerLogin(account) }
                                                 ) {
                                                     Text(
                                                         text = if (account.isMicrosoftOAuth()) "Mit Microsoft anmelden" else "Jetzt anmelden",
@@ -543,9 +552,13 @@ fun InboxScreen(
                                             scope.launch { viewModel.performSwipeAction(message, action) }
                                         },
                                         onClick = {
-                                            scope.launch {
-                                                viewModel.markAsRead(message)
-                                                onNavigateToMessage(message.id)
+                                            if (message.folder == "DRAFTS") {
+                                                onOpenDraft(message.accountId, message.id)
+                                            } else {
+                                                scope.launch {
+                                                    viewModel.markAsRead(message)
+                                                    onNavigateToMessage(message.id)
+                                                }
                                             }
                                         },
                                         onStarClick = {
@@ -660,7 +673,7 @@ fun InboxScreen(
                     Button(
                         onClick = {
                             showProfileSheet = false
-                            triggerLogin()
+                            triggerLogin(account)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -760,17 +773,18 @@ fun InboxScreen(
         }
     }
 
-    if (showLoginDialog) {
+    val targetForDialog = loginTargetAccount
+    if (targetForDialog != null) {
         AlertDialog(
             onDismissRequest = {
                 loginPassword = ""
-                showLoginDialog = false
+                loginTargetAccount = null
             },
-            title = { Text("Bei ${account.providerName} anmelden") },
+            title = { Text("Bei ${targetForDialog.providerName} anmelden") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = account.email,
+                        text = targetForDialog.email,
                         fontSize = 13.sp,
                         color = MailisSecondaryLabel
                     )
@@ -790,15 +804,15 @@ fun InboxScreen(
                     onClick = {
                         val pw = loginPassword
                         loginPassword = ""
-                        showLoginDialog = false
-                        viewModel.syncFolder(account, currentFolder.key, passwordOverride = pw)
+                        loginTargetAccount = null
+                        viewModel.syncScope(targetForDialog, currentFolder.key, settings.isUnifiedInbox, passwordOverride = pw)
                     }
                 ) { Text("Anmelden", color = MailisBlue, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     loginPassword = ""
-                    showLoginDialog = false
+                    loginTargetAccount = null
                 }) { Text("Abbrechen") }
             }
         )
@@ -814,7 +828,6 @@ private fun MailboxSidebar(
     selectedIndex: Int,
     folderCounts: Map<String, Int>,
     onSelectFolder: (Int) -> Unit,
-    onOpenPgp: () -> Unit,
     onOpenTemplates: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProfile: () -> Unit
@@ -922,17 +935,6 @@ private fun MailboxSidebar(
         ) {
             Column {
                 SidebarToolRow(
-                    icon = Icons.Default.VpnKey,
-                    tint = MailisGreen,
-                    label = "PGP Schlüsselring",
-                    tag = "sidebar_pgp_row",
-                    onClick = onOpenPgp
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                )
-                SidebarToolRow(
                     icon = Icons.Default.Description,
                     tint = MailisOrange,
                     label = "Vorlagen",
@@ -1015,22 +1017,14 @@ private fun SwipeableMessageItem(
                 val action = currentRightAction
                 if (action != SwipeAction.NONE) {
                     currentOnSwipe(action)
-                    val removesFromCurrentList = action == SwipeAction.DELETE ||
-                        (action == SwipeAction.ARCHIVE && message.folder != "ARCHIVE")
-                    if (!removesFromCurrentList) {
-                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-                    }
+                    dismissState.snapTo(SwipeToDismissBoxValue.Settled)
                 }
             }
             SwipeToDismissBoxValue.EndToStart -> {
                 val action = currentLeftAction
                 if (action != SwipeAction.NONE) {
                     currentOnSwipe(action)
-                    val removesFromCurrentList = action == SwipeAction.DELETE ||
-                        (action == SwipeAction.ARCHIVE && message.folder != "ARCHIVE")
-                    if (!removesFromCurrentList) {
-                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-                    }
+                    dismissState.snapTo(SwipeToDismissBoxValue.Settled)
                 }
             }
             SwipeToDismissBoxValue.Settled -> Unit
@@ -1095,6 +1089,13 @@ private fun MessageItemCard(
     onClick: () -> Unit,
     onStarClick: () -> Unit
 ) {
+    val isPgpArmored = message.body.contains("-----BEGIN PGP MESSAGE-----")
+    val headerLabel = if (message.folder == "SENT" || message.folder == "DRAFTS") {
+        "An: ${message.recipient.ifBlank { "(Kein Empfänger)" }}"
+    } else {
+        message.senderName
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1128,7 +1129,7 @@ private fun MessageItemCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = message.senderName,
+                        text = headerLabel,
                         fontWeight = if (!message.isRead) FontWeight.Bold else FontWeight.SemiBold,
                         fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1140,10 +1141,7 @@ private fun MessageItemCard(
                         if (message.hasAttachments) {
                             Icon(Icons.Default.AttachFile, contentDescription = "Anhang", tint = MailisSecondaryLabel, modifier = Modifier.size(15.dp))
                         }
-                        if (message.expiresAt != null) {
-                            Icon(Icons.Default.Timer, contentDescription = "Verfallsdatum", tint = MailisOrange, modifier = Modifier.size(15.dp))
-                        }
-                        if (message.isEncrypted || message.pgpStatus == "VALID" || message.pgpStatus == "ENCRYPTED") {
+                        if (isPgpArmored) {
                             Icon(Icons.Default.Lock, contentDescription = "PGP", tint = MailisGreen, modifier = Modifier.size(15.dp))
                         }
                     }
@@ -1162,8 +1160,8 @@ private fun MessageItemCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                val previewText = if (message.isEncrypted && message.body.contains("BEGIN PGP MESSAGE")) {
-                    "Verschlüsselte PGP-Nachricht"
+                val previewText = if (isPgpArmored) {
+                    "PGP-verschlüsselte Nachricht"
                 } else {
                     com.example.util.RealImapClient.cleanPlainText(message.body)
                         .replace(Regex("[*`#]"), "")

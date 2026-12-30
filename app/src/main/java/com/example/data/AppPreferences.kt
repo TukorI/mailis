@@ -23,9 +23,6 @@ enum class SwipeAction(val label: String) {
 data class MailisSettings(
     val isDarkMode: Boolean = false,
     val isUnifiedInbox: Boolean = false,
-    val isBiometricLocked: Boolean = false,
-    val isDbEncryptionEnabled: Boolean = true,
-    val isImapIdleEnabled: Boolean = false,
     val swipeLeftAction: SwipeAction = SwipeAction.DELETE,
     val swipeRightAction: SwipeAction = SwipeAction.ARCHIVE,
     val translatorEndpoint: String = ""
@@ -35,9 +32,6 @@ class AppPreferences(private val context: Context) {
     private object Keys {
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val UNIFIED_INBOX = booleanPreferencesKey("unified_inbox")
-        val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
-        val DB_ENCRYPTION = booleanPreferencesKey("db_encryption")
-        val IMAP_IDLE = booleanPreferencesKey("imap_idle")
         val SWIPE_LEFT = stringPreferencesKey("swipe_left")
         val SWIPE_RIGHT = stringPreferencesKey("swipe_right")
         val TRANSLATOR_URL = stringPreferencesKey("translator_url")
@@ -47,9 +41,6 @@ class AppPreferences(private val context: Context) {
         MailisSettings(
             isDarkMode = prefs[Keys.DARK_MODE] ?: false,
             isUnifiedInbox = prefs[Keys.UNIFIED_INBOX] ?: false,
-            isBiometricLocked = prefs[Keys.BIOMETRIC_LOCK] ?: false,
-            isDbEncryptionEnabled = prefs[Keys.DB_ENCRYPTION] ?: true,
-            isImapIdleEnabled = prefs[Keys.IMAP_IDLE] ?: false,
             swipeLeftAction = runCatching {
                 SwipeAction.valueOf(prefs[Keys.SWIPE_LEFT] ?: SwipeAction.DELETE.name)
             }.getOrDefault(SwipeAction.DELETE),
@@ -66,18 +57,6 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setUnifiedInbox(enabled: Boolean) {
         context.dataStore.edit { it[Keys.UNIFIED_INBOX] = enabled }
-    }
-
-    suspend fun setBiometricLock(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled }
-    }
-
-    suspend fun setDbEncryption(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.DB_ENCRYPTION] = enabled }
-    }
-
-    suspend fun setImapIdle(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.IMAP_IDLE] = enabled }
     }
 
     suspend fun setSwipeLeftAction(action: SwipeAction) {

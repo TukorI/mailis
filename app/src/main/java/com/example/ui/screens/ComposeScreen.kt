@@ -34,11 +34,8 @@ import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -46,7 +43,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -60,8 +56,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +77,6 @@ import com.example.data.AccountEntity
 import com.example.data.AttachmentItem
 import com.example.ui.EmailViewModel
 import com.example.ui.theme.MailisBlue
-import com.example.ui.theme.MailisGreen
 import com.example.ui.theme.MailisOrange
 import com.example.ui.theme.MailisRed
 import com.example.ui.theme.MailisSecondaryLabel
@@ -93,6 +88,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ComposeScreen(
     account: AccountEntity,
+    draftId: Long = -1L,
     initialRecipient: String = "",
     initialSubject: String = "",
     viewModel: EmailViewModel,
@@ -102,26 +98,32 @@ fun ComposeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
-    val pgpKeys by viewModel.pgpKeys.collectAsStateWithLifecycle()
-    val hasPgpKeys = pgpKeys.isNotEmpty()
 
-    var recipient by remember { mutableStateOf(initialRecipient) }
-    var subject by remember { mutableStateOf(initialSubject) }
-    var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
-    var encryptPgp by remember { mutableStateOf(false) }
-    var signPgp by remember { mutableStateOf(false) }
-    var requestReadReceipt by remember { mutableStateOf(false) }
-    var showMoreOptions by remember { mutableStateOf(false) }
-    val isLocalProtected = false
-    var expiryDurationMs by remember { mutableLongStateOf(0L) }
+    var recipient by remember(draftId, initialRecipient) { mutableStateOf(initialRecipient) }
+    var subject by remember(draftId, initialSubject) { mutableStateOf(initialSubject) }
+    var bodyValue by remember(draftId) { mutableStateOf(TextFieldValue("")) }
+    var requestReadReceipt by remember(draftId) { mutableStateOf(false) }
     var isPreviewMode by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var recipientError by remember { mutableStateOf<String?>(null) }
     var sendError by remember { mutableStateOf<String?>(null) }
-    val attachments = remember { mutableStateListOf<AttachmentItem>() }
+    val attachments = remember(draftId) { mutableStateListOf<AttachmentItem>() }
 
-    // Zero-permission SAF multi-document picker (Play Policy & F-Droid compliant)
+    LaunchedEffect(draftId) {
+        if (draftId > 0L) {
+            val draft = viewModel.getMessageById(draftId)
+            if (draft != null) {
+                recipient = draft.recipient
+                subject = if (draft.subject == "(Kein Betreff)") "" else draft.subject
+                bodyValue = TextFieldValue(draft.body, selection = TextRange(draft.body.length))
+                requestReadReceipt = draft.requestReadReceipt
+                attachments.clear()
+                attachments.addAll(AttachmentItem.decodeList(draft.attachmentName))
+            }
+        }
+    }
+
     val docPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -139,7 +141,6 @@ fun ComposeScreen(
         }
     }
 
-    // Zero-permission Android Photo Picker for multiple images/videos
     val mediaPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
     ) { uris ->
@@ -157,17 +158,16 @@ fun ComposeScreen(
         }
     }
 
-    val expiryOptions = listOf(
-        "Kein Ablauf" to 0L,
-        "1 Std." to 3_600_000L,
-        "24 Std." to 86_400_000L,
-        "7 Tage" to 604_800_000L
-    )
-
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Neue E-Mail", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(
+                        text = if (draftId > 0L) "Entwurf bearbeiten" else "Neue E-Mail",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("compose_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Abbrechen", tint = MailisBlue)
@@ -179,21 +179,22 @@ fun ComposeScreen(
                             isSending = true
                             sendError = null
                             scope.launch {
-                                viewModel.sendMessage(
+                                val result = viewModel.sendMessage(
                                     account = account,
                                     recipient = recipient,
                                     subject = subject,
                                     body = bodyValue.text,
-                                    encryptPgp = encryptPgp,
-                                    signPgp = signPgp,
                                     attachments = attachments.toList(),
                                     requestReadReceipt = requestReadReceipt,
-                                    expiresAt = if (expiryDurationMs > 0L) System.currentTimeMillis() + expiryDurationMs else null,
-                                    isLocalProtected = isLocalProtected,
-                                    asDraft = true
+                                    asDraft = true,
+                                    draftId = draftId
                                 )
                                 isSending = false
-                                onEmailSent()
+                                result.onSuccess {
+                                    onEmailSent()
+                                }.onFailure { err ->
+                                    sendError = err.localizedMessage ?: "Entwurf konnte nicht gespeichert werden."
+                                }
                             }
                         },
                         enabled = !isSending,
@@ -217,13 +218,10 @@ fun ComposeScreen(
                                     recipient = trimmedRecipient,
                                     subject = subject,
                                     body = bodyValue.text,
-                                    encryptPgp = encryptPgp,
-                                    signPgp = signPgp,
                                     attachments = attachments.toList(),
                                     requestReadReceipt = requestReadReceipt,
-                                    expiresAt = if (expiryDurationMs > 0L) System.currentTimeMillis() + expiryDurationMs else null,
-                                    isLocalProtected = isLocalProtected,
-                                    asDraft = false
+                                    asDraft = false,
+                                    draftId = draftId
                                 )
                                 isSending = false
                                 result.onSuccess {
@@ -307,7 +305,6 @@ fun ComposeScreen(
                 singleLine = true
             )
 
-            // Templates & Multi-Attachments Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -345,7 +342,6 @@ fun ComposeScreen(
                 }
             }
 
-            // Attached files chips
             if (attachments.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -367,7 +363,6 @@ fun ComposeScreen(
                 }
             }
 
-            // Rich-Text / Markdown Toolbar
             Card(
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -449,114 +444,26 @@ fun ComposeScreen(
                 )
             }
 
-            // Collapsible extra options (only shows PGP toggles when user actually has PGP keys)
             Card(
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    TextButton(
-                        onClick = { showMoreOptions = !showMoreOptions },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("compose_more_options_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Weitere Optionen" + if (encryptPgp || signPgp || requestReadReceipt || expiryDurationMs > 0L) " (aktiv)" else "",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MailisBlue
-                            )
-                            Text(
-                                text = if (showMoreOptions) "Ausblenden" else "Anzeigen",
-                                fontSize = 12.sp,
-                                color = MailisSecondaryLabel
-                            )
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Lesebestätigung anfordern", fontSize = 14.sp)
                     }
-
-                    if (showMoreOptions) {
-                        Column(
-                            modifier = Modifier.padding(bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (hasPgpKeys) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Lock, contentDescription = null, tint = MailisGreen, modifier = Modifier.size(20.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("PGP Ende-zu-Ende verschlüsseln", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    }
-                                    MailisSwitch(
-                                        checked = encryptPgp,
-                                        onCheckedChange = { encryptPgp = it },
-                                        activeTrackColor = MailisGreen
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Verified, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(20.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Digital signieren (PGP)", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    }
-                                    MailisSwitch(
-                                        checked = signPgp,
-                                        onCheckedChange = { signPgp = it }
-                                    )
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(20.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Lesebestätigung anfordern", fontSize = 14.sp)
-                                }
-                                MailisSwitch(
-                                    checked = requestReadReceipt,
-                                    onCheckedChange = { requestReadReceipt = it }
-                                )
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Timer, contentDescription = null, tint = MailisOrange, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Verfallsdatum (nur lokal in Mailis):", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            }
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                expiryOptions.forEach { (label, duration) ->
-                                    FilterChip(
-                                        selected = expiryDurationMs == duration,
-                                        onClick = { expiryDurationMs = duration },
-                                        label = { Text(label, fontSize = 12.sp) }
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    MailisSwitch(
+                        checked = requestReadReceipt,
+                        onCheckedChange = { requestReadReceipt = it }
+                    )
                 }
             }
 

@@ -22,9 +22,7 @@ data class AccountEntity(
 ) {
     fun isMicrosoftOAuth(): Boolean =
         authType == AUTH_OAUTH2_MICROSOFT ||
-            providerName.equals("Outlook", ignoreCase = true) ||
-            imapHost.contains("office365", ignoreCase = true) ||
-            imapHost.contains("outlook", ignoreCase = true)
+            providerName.equals("Outlook", ignoreCase = true)
 
     companion object {
         const val AUTH_PASSWORD = "PASSWORD"

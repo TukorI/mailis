@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 
+import java.util.Locale
+
 data class AttachmentItem(
     val name: String,
     val uriString: String,
@@ -15,8 +17,8 @@ data class AttachmentItem(
     fun formattedSize(): String {
         if (sizeBytes <= 0L) return "Unbekannte Größe"
         val kb = sizeBytes / 1024.0
-        if (kb < 1024.0) return String.format("%.1f KB", kb)
-        return String.format("%.1f MB", kb / 1024.0)
+        if (kb < 1024.0) return String.format(Locale.GERMANY, "%.1f KB", kb)
+        return String.format(Locale.GERMANY, "%.1f MB", kb / 1024.0)
     }
 
     companion object {

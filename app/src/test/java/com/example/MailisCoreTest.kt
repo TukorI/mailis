@@ -5,16 +5,17 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AccountEntity
 import com.example.data.EmailRepository
 import com.example.data.MessageEntity
-import com.example.data.PgpKeyEntity
-import com.example.util.PgpBackupCrypto
+import com.example.util.MarkdownFormatter
 import com.example.util.RealImapClient
 import com.example.util.RealSmtpClient
+import com.example.util.SmtpAttachment
 import com.example.util.TranslatorClient
 import com.example.util.UrlValidator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,37 +75,72 @@ class MailisCoreTest {
     }
 
     @Test
+    fun `smtp builder generates multipart alternative html and multipart mixed attachments`() {
+        val html = MarkdownFormatter.toHtml("Hallo **Anna**, siehe [Link](https://example.org)")
+        val rfc = RealSmtpClient.buildRfc5322Message(
+            fromEmail = "max@example.at",
+            fromName = "Max",
+            toEmail = "anna@example.at",
+            subject = "Dokument",
+            body = "Hallo **Anna**, siehe [Link](https://example.org)",
+            requestReadReceipt = false,
+            htmlBody = html,
+            attachments = listOf(
+                SmtpAttachment(
+                    filename = "notiz.txt",
+                    mimeType = "text/plain",
+                    bytes = "Hallo Anhang".toByteArray(Charsets.UTF_8)
+                )
+            )
+        )
+        assertTrue(rfc.contains("Content-Type: multipart/mixed; boundary=\"mailis_mix_"))
+        assertTrue(rfc.contains("Content-Type: multipart/alternative; boundary=\"mailis_alt_"))
+        assertTrue(rfc.contains("<strong>Anna</strong>"))
+        assertTrue(rfc.contains("Content-Disposition: attachment; filename=\"notiz.txt\""))
+        assertTrue(rfc.contains("Content-Transfer-Encoding: base64"))
+    }
+
+    @Test
+    fun `markdown formatter detects formatting and escapes xss and unsafe schemes`() {
+        assertFalse(MarkdownFormatter.hasMarkdownFormatting("Hallo Welt\n\n--\nGesendet mit Mailis"))
+        assertTrue(MarkdownFormatter.hasMarkdownFormatting("Das ist **wichtig**"))
+        assertTrue(MarkdownFormatter.hasMarkdownFormatting("- Punkt 1"))
+
+        val html = MarkdownFormatter.toHtml("<script>alert(1)</script> [böse](javascript:alert(1)) [ok](https://example.org)")
+        assertFalse(html.contains("<script>"))
+        assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"))
+        assertFalse(html.contains("javascript:"))
+        assertTrue(html.contains("<a href=\"https://example.org\">ok</a>"))
+    }
+
+    @Test
+    fun `microsoft oauth detection does not misfire on custom hostnames`() {
+        val custom = AccountEntity(
+            providerName = "Benutzerdefiniert",
+            email = "me@example.org",
+            serverName = "mail.outlook-fan.example.org",
+            imapHost = "mail.outlook-fan.example.org",
+            smtpHost = "smtp.example.org"
+        )
+        assertFalse(custom.isMicrosoftOAuth())
+
+        val outlook = custom.copy(providerName = "Outlook", authType = AccountEntity.AUTH_OAUTH2_MICROSOFT)
+        assertTrue(outlook.isMicrosoftOAuth())
+    }
+
+    @Test
     fun `translator rejects blank endpoint instead of calling paid public server`() = runBlocking {
         val res = TranslatorClient.translate("Hello world", "de", "")
         assertTrue(res.isFailure)
     }
 
     @Test
-    fun `pgp backup crypto roundtrips encrypted keyring`() {
-        val sampleKey = PgpKeyEntity(
-            email = "max@example.at",
-            keyName = "Max Weber",
-            publicKey = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nABC\n-----END PGP PUBLIC KEY BLOCK-----",
-            privateKey = "-----BEGIN PGP PRIVATE KEY BLOCK-----\nXYZ\n-----END PGP PRIVATE KEY BLOCK-----",
-            isPrivate = true,
-            fingerprint = "ABCD 1234 EF56"
-        )
-        val armored = PgpBackupCrypto.exportKeyring(listOf(sampleKey), "sicheresPasswort123")
-        assertTrue(armored.contains("BEGIN MAILIS PGP BACKUP"))
-        val restored = PgpBackupCrypto.importKeyring(armored, "sicheresPasswort123").getOrThrow()
-        assertEquals(1, restored.size)
-        assertEquals("max@example.at", restored.first().email)
-        assertEquals(sampleKey.privateKey, restored.first().privateKey)
-        assertTrue(PgpBackupCrypto.importKeyring(armored, "falschesPasswort").isFailure)
-    }
-
-    @Test
-    fun `deleting account removes associated messages`() = runBlocking {
+    fun `deleting account removes associated messages and moved message matches cleanly`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = EmailRepository(context)
         val accId = repo.insertAccount(
             AccountEntity(
-                providerName = "Custom",
+                providerName = "Benutzerdefiniert",
                 email = "test-delete@example.at",
                 serverName = "imap.example.at",
                 imapHost = "imap.example.at",
@@ -112,21 +148,26 @@ class MailisCoreTest {
                 displayName = "Test"
             )
         )
+        val ts = 1700000000000L
         repo.insertMessage(
             MessageEntity(
                 accountId = accId,
-                folder = "INBOX",
+                folder = "ARCHIVE",
                 senderName = "Sender",
                 senderEmail = "s@example.at",
                 recipient = "test-delete@example.at",
                 subject = "Hello",
-                body = "Body"
+                body = "Body",
+                timestamp = ts,
+                serverUid = null
             ),
             encryptLocally = false
         )
-        assertEquals(1, repo.getMessagesForFolder(accId, "INBOX", unified = false).first().size)
+        assertEquals(1, repo.getMessagesForFolder(accId, "ARCHIVE", unified = false).first().size)
+        val matched = repo.findLocalMovedMatch(accId, "ARCHIVE", "s@example.at", "Hello", ts)
+        assertNotNull(matched)
 
         repo.deleteAccount(accId)
-        assertEquals(0, repo.getMessagesForFolder(accId, "INBOX", unified = false).first().size)
+        assertEquals(0, repo.getMessagesForFolder(accId, "ARCHIVE", unified = false).first().size)
     }
 }

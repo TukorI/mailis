@@ -7,21 +7,16 @@ import kotlinx.coroutines.flow.map
 
 /**
  * Abstracts Room DAOs and transparently handles Android Keystore AES-256-GCM encryption
- * for message bodies and private PGP keys.
+ * for locally cached message bodies and HTML content.
  */
 class EmailRepository(context: Context) {
     private val db = EmailDatabase.getDatabase(context)
     private val accountDao = db.accountDao()
     private val messageDao = db.messageDao()
-    private val pgpKeyDao = db.pgpKeyDao()
     private val templateDao = db.templateDao()
 
     val accounts: Flow<List<AccountEntity>> = accountDao.getAllAccounts()
     val templates: Flow<List<TemplateEntity>> = templateDao.getAllTemplates()
-
-    val pgpKeys: Flow<List<PgpKeyEntity>> = pgpKeyDao.getAllKeys().map { list ->
-        list.map { decryptKey(it) }
-    }
 
     fun getMessagesForFolder(accountId: Long, folder: String, unified: Boolean): Flow<List<MessageEntity>> {
         val source = if (unified) {
@@ -45,6 +40,17 @@ class EmailRepository(context: Context) {
         return messageDao.findByServerUid(accountId, folder, serverUid)?.let { decryptMessage(it) }
     }
 
+    suspend fun findLocalMovedMatch(
+        accountId: Long,
+        folder: String,
+        senderEmail: String,
+        subject: String,
+        timestamp: Long
+    ): MessageEntity? {
+        return messageDao.findLocalMovedMatch(accountId, folder, senderEmail, subject, timestamp)
+            ?.let { decryptMessage(it) }
+    }
+
     suspend fun insertAccount(account: AccountEntity): Long = accountDao.insertAccount(account)
 
     suspend fun updateAccount(account: AccountEntity) = accountDao.updateAccount(account)
@@ -54,7 +60,7 @@ class EmailRepository(context: Context) {
         accountDao.deleteAccount(id)
     }
 
-    suspend fun insertMessage(message: MessageEntity, encryptLocally: Boolean): Long {
+    suspend fun insertMessage(message: MessageEntity, encryptLocally: Boolean = true): Long {
         val toStore = if (encryptLocally) {
             message.copy(
                 body = CryptoStorage.encrypt(message.body),
@@ -66,7 +72,7 @@ class EmailRepository(context: Context) {
         return messageDao.insertMessage(toStore)
     }
 
-    suspend fun updateMessage(message: MessageEntity, encryptLocally: Boolean) {
+    suspend fun updateMessage(message: MessageEntity, encryptLocally: Boolean = true) {
         val toStore = if (encryptLocally) {
             message.copy(
                 body = CryptoStorage.encrypt(message.body),
@@ -86,21 +92,6 @@ class EmailRepository(context: Context) {
 
     suspend fun deleteMessage(id: Long) = messageDao.deleteMessage(id)
 
-    suspend fun insertKey(key: PgpKeyEntity, encryptLocally: Boolean): Long {
-        val toStore = if (encryptLocally && key.privateKey != null) {
-            key.copy(privateKey = CryptoStorage.encrypt(key.privateKey))
-        } else {
-            key
-        }
-        return pgpKeyDao.insertKey(toStore)
-    }
-
-    suspend fun getAllKeysOnce(): List<PgpKeyEntity> = pgpKeyDao.getAllKeysOnce().map { decryptKey(it) }
-
-    suspend fun findKeyByEmail(email: String): PgpKeyEntity? = pgpKeyDao.findKeyByEmail(email)?.let { decryptKey(it) }
-
-    suspend fun deleteKey(id: Long) = pgpKeyDao.deleteKey(id)
-
     suspend fun insertTemplate(template: TemplateEntity): Long = templateDao.insertTemplate(template)
 
     suspend fun updateTemplate(template: TemplateEntity) = templateDao.updateTemplate(template)
@@ -117,46 +108,10 @@ class EmailRepository(context: Context) {
             )
             templateDao.insertTemplate(
                 TemplateEntity(
-                    title = "PGP-Hinweis",
-                    content = "Hallo,\n\nfür vertrauliche Inhalte können Sie mir gerne meinen *öffentlichen PGP-Schlüssel* über `keys.openpgp.org` abrufen."
-                )
-            )
-            templateDao.insertTemplate(
-                TemplateEntity(
                     title = "Terminvorschlag",
                     content = "Hallo,\n\npasst Ihnen ein kurzes Gespräch an einem der folgenden Termine?\n- Dienstag, 10:00 Uhr\n- Donnerstag, 14:30 Uhr"
                 )
             )
-        }
-    }
-
-    suspend fun reencryptAll(encryptLocally: Boolean) {
-        val messages = messageDao.getAllMessagesOnce()
-        messages.forEach { msg ->
-            val targetBody = if (encryptLocally) {
-                CryptoStorage.encrypt(CryptoStorage.decrypt(msg.body))
-            } else {
-                CryptoStorage.decrypt(msg.body)
-            }
-            val targetHtml = msg.bodyHtml?.let { html ->
-                if (encryptLocally) CryptoStorage.encrypt(CryptoStorage.decrypt(html))
-                else CryptoStorage.decrypt(html)
-            }
-            if (targetBody != msg.body || targetHtml != msg.bodyHtml) {
-                messageDao.updateMessage(msg.copy(body = targetBody, bodyHtml = targetHtml))
-            }
-        }
-        val keys = pgpKeyDao.getAllKeysOnce()
-        keys.forEach { key ->
-            val priv = key.privateKey ?: return@forEach
-            val targetPriv = if (encryptLocally) {
-                CryptoStorage.encrypt(CryptoStorage.decrypt(priv))
-            } else {
-                CryptoStorage.decrypt(priv)
-            }
-            if (targetPriv != priv) {
-                pgpKeyDao.updateKey(key.copy(privateKey = targetPriv))
-            }
         }
     }
 
@@ -169,15 +124,6 @@ class EmailRepository(context: Context) {
             msg.copy(body = plainBody, bodyHtml = plainHtml)
         } else {
             msg
-        }
-    }
-
-    private fun decryptKey(key: PgpKeyEntity): PgpKeyEntity {
-        val priv = key.privateKey
-        return if (priv != null && CryptoStorage.isEncrypted(priv)) {
-            key.copy(privateKey = CryptoStorage.decrypt(priv))
-        } else {
-            key
         }
     }
 }

@@ -27,7 +27,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -94,7 +93,6 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
     var signatureEnabled by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
-    var showLocalFallback by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(oauthState) {
         when (val st = oauthState) {
@@ -104,14 +102,13 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
             }
             is OAuthUiState.Error -> {
                 formError = st.message
-                showLocalFallback = true
                 viewModel.clearOAuthState()
             }
             else -> Unit
         }
     }
 
-    fun submitAccount(skipAuth: Boolean) {
+    fun submitAccount() {
         val trimmedEmail = email.trim()
         val imapCheck = UrlValidator.validatePublicHost(imapHost)
         val smtpCheck = UrlValidator.validatePublicHost(smtpHost)
@@ -138,9 +135,8 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                 formError = "Bitte einen gültigen SMTP-Port eingeben (z. B. 465 oder 587)."
                 return
             }
-            !skipAuth && password.isBlank() -> {
-                formError = "Bitte dein Passwort (oder App-Passwort) eingeben, damit Mailis sich wirklich anmelden kann."
-                showLocalFallback = true
+            password.isBlank() -> {
+                formError = "Bitte dein Passwort (oder App-Passwort) eingeben."
                 return
             }
         }
@@ -153,14 +149,13 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                 providerName = selectedProvider.name,
                 displayName = displayName,
                 email = trimmedEmail,
-                password = if (skipAuth) "" else pw,
+                password = pw,
                 imapHost = imapCheck.getOrThrow(),
                 imapPort = parsedImapPort,
                 smtpHost = smtpCheck.getOrThrow(),
                 smtpPort = parsedSmtpPort,
                 signature = signature,
-                signatureEnabled = signatureEnabled,
-                skipAuth = skipAuth
+                signatureEnabled = signatureEnabled
             )
             isLoading = false
             result.onSuccess { id ->
@@ -168,7 +163,6 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                 onAccountAdded(id)
             }.onFailure { err ->
                 formError = err.localizedMessage ?: "Anmeldung beim IMAP-Server fehlgeschlagen."
-                showLocalFallback = true
             }
         }
     }
@@ -227,7 +221,6 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                         smtpHost = provider.smtpHost
                         smtpPortText = provider.smtpPort.toString()
                         formError = null
-                        showLocalFallback = false
                     },
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(
@@ -468,7 +461,7 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
             }
         } else {
             Button(
-                onClick = { submitAccount(skipAuth = false) },
+                onClick = { submitAccount() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -484,20 +477,6 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                 } else {
                     Text("Anmelden & Konto verbinden", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
-            }
-        }
-
-        if (showLocalFallback && !isLoading && !isOAuthBusy) {
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = { submitAccount(skipAuth = true) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("setup_local_only_button"),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Ohne Anmeldung nur lokal speichern", fontSize = 14.sp, color = MailisSecondaryLabel)
             }
         }
 

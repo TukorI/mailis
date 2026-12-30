@@ -13,9 +13,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -31,13 +28,11 @@ import com.example.ui.screens.AccountSetupScreen
 import com.example.ui.screens.ComposeScreen
 import com.example.ui.screens.InboxScreen
 import com.example.ui.screens.MessageDetailScreen
-import com.example.ui.screens.PgpKeyringScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TemplatesScreen
 import com.example.ui.theme.MailisBlue
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.MicrosoftOAuthManager
-import com.example.util.NotificationHelper
 
 class MainActivity : ComponentActivity() {
     private val viewModel: EmailViewModel by viewModels()
@@ -60,9 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        NotificationHelper.ensureChannel(this)
         handleOAuthIntent(intent)
-        val initialMessageId = intent?.getLongExtra(NotificationHelper.EXTRA_MESSAGE_ID, -1L) ?: -1L
 
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -87,21 +80,13 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     val startDestination = if (accounts.isEmpty()) "setup" else "inbox"
 
-                    var handledNotification by rememberSaveable { mutableStateOf(false) }
-                    LaunchedEffect(initialMessageId, accountsLoaded) {
-                        if (!handledNotification && initialMessageId > 0L && accounts.isNotEmpty()) {
-                            handledNotification = true
-                            navController.navigate("detail/$initialMessageId")
-                        }
-                    }
-
                     NavHost(navController = navController, startDestination = startDestination) {
                         composable("setup") {
                             AccountSetupScreen(
                                 viewModel = viewModel,
                                 onAccountAdded = { accountId ->
                                     navController.navigate("inbox/$accountId") {
-                                        popUpTo("setup") { inclusive = true }
+                                        popUpTo(0) { inclusive = true }
                                     }
                                 }
                             )
@@ -114,12 +99,17 @@ class MainActivity : ComponentActivity() {
                                     account = activeAccount,
                                     viewModel = viewModel,
                                     onNavigateToCompose = { navController.navigate("compose/${activeAccount.id}") },
+                                    onOpenDraft = { accId, draftId ->
+                                        navController.navigate("compose/$accId?draftId=$draftId")
+                                    },
                                     onNavigateToMessage = { msgId -> navController.navigate("detail/$msgId") },
-                                    onNavigateToPgp = { navController.navigate("pgp") },
                                     onNavigateToSettings = { navController.navigate("settings/${activeAccount.id}") },
                                     onNavigateToTemplates = { navController.navigate("templates") },
                                     onSwitchAccount = { id ->
-                                        navController.navigate("inbox/$id") { launchSingleTop = true }
+                                        navController.navigate("inbox/$id") {
+                                            popUpTo(0) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
                                     },
                                     onNavigateToAddAccount = { navController.navigate("setup") }
                                 )
@@ -141,12 +131,17 @@ class MainActivity : ComponentActivity() {
                                     account = account,
                                     viewModel = viewModel,
                                     onNavigateToCompose = { navController.navigate("compose/${account.id}") },
+                                    onOpenDraft = { accId, draftId ->
+                                        navController.navigate("compose/$accId?draftId=$draftId")
+                                    },
                                     onNavigateToMessage = { msgId -> navController.navigate("detail/$msgId") },
-                                    onNavigateToPgp = { navController.navigate("pgp") },
                                     onNavigateToSettings = { navController.navigate("settings/${account.id}") },
                                     onNavigateToTemplates = { navController.navigate("templates") },
                                     onSwitchAccount = { id ->
-                                        navController.navigate("inbox/$id") { launchSingleTop = true }
+                                        navController.navigate("inbox/$id") {
+                                            popUpTo(0) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
                                     },
                                     onNavigateToAddAccount = { navController.navigate("setup") }
                                 )
@@ -160,9 +155,13 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(
-                            route = "compose/{accountId}?to={to}&subject={subject}",
+                            route = "compose/{accountId}?draftId={draftId}&to={to}&subject={subject}",
                             arguments = listOf(
                                 navArgument("accountId") { type = NavType.StringType },
+                                navArgument("draftId") {
+                                    type = NavType.LongType
+                                    defaultValue = -1L
+                                },
                                 navArgument("to") {
                                     type = NavType.StringType
                                     defaultValue = ""
@@ -175,12 +174,14 @@ class MainActivity : ComponentActivity() {
                         ) { backStackEntry ->
                             val accountId = backStackEntry.arguments?.getString("accountId")?.toLongOrNull()
                                 ?: accounts.firstOrNull()?.id ?: 0L
+                            val draftId = backStackEntry.arguments?.getLong("draftId") ?: -1L
                             val to = backStackEntry.arguments?.getString("to").orEmpty()
                             val subject = backStackEntry.arguments?.getString("subject").orEmpty()
                             val account = accounts.find { it.id == accountId } ?: accounts.firstOrNull()
                             if (account != null) {
                                 ComposeScreen(
                                     account = account,
+                                    draftId = draftId,
                                     initialRecipient = to,
                                     initialSubject = subject,
                                     viewModel = viewModel,
@@ -203,13 +204,6 @@ class MainActivity : ComponentActivity() {
                                     val encodedSubject = Uri.encode(subject)
                                     navController.navigate("compose/$accId?to=$encodedTo&subject=$encodedSubject")
                                 }
-                            )
-                        }
-
-                        composable("pgp") {
-                            PgpKeyringScreen(
-                                viewModel = viewModel,
-                                onBack = { navController.popBackStack() }
                             )
                         }
 

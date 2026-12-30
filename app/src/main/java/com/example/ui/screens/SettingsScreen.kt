@@ -29,9 +29,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Swipe
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -73,7 +71,6 @@ import com.example.ui.theme.MailisOrange
 import com.example.ui.theme.MailisRed
 import com.example.ui.theme.MailisSecondaryLabel
 import com.example.ui.theme.MailisSwitch
-import com.example.util.ImapConnectionState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,7 +85,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val imapState by viewModel.imapState.collectAsStateWithLifecycle()
 
     var displayNameInput by remember(account.id, account.displayName) { mutableStateOf(account.displayName) }
     var signatureInput by remember(account.id, account.signature) { mutableStateOf(account.signature) }
@@ -209,61 +205,6 @@ fun SettingsScreen(
                             .testTag("settings_account_save_button")
                     ) {
                         Text("Speichern", color = MailisBlue, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            // IMAP IDLE Connection Card
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Sync, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text("Echtzeit-Abruf (IMAP IDLE)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("${account.imapHost}:${account.imapPort}", fontSize = 12.sp, color = MailisSecondaryLabel)
-                            }
-                        }
-                        MailisSwitch(
-                            checked = settings.isImapIdleEnabled,
-                            onCheckedChange = { viewModel.toggleImapIdle(it, account) }
-                        )
-                    }
-                    val (statusColor, statusLabel) = when {
-                        !account.isAuthenticated ->
-                            MailisOrange to "Nicht verbunden — bitte zuerst im Konto anmelden"
-                        else -> when (val s = imapState) {
-                            is ImapConnectionState.IdleActive ->
-                                MailisGreen to "Verbunden (${if (s.supportsIdle) "IDLE aktiv" else "NOOP aktiv"})"
-                            is ImapConnectionState.Connecting ->
-                                MailisOrange to "Verbinde mit ${s.host}…"
-                            is ImapConnectionState.NotAuthenticated ->
-                                MailisOrange to "Nicht verbunden — Anmeldung erforderlich"
-                            is ImapConnectionState.Error ->
-                                MailisRed to s.message
-                            ImapConnectionState.Disconnected ->
-                                MailisSecondaryLabel to "Getrennt (bereit)"
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(statusLabel, fontSize = 12.sp, color = statusColor, modifier = Modifier.weight(1f))
-                        if (settings.isImapIdleEnabled && account.isAuthenticated) {
-                            IconButton(onClick = { viewModel.reconnectImapIdle(account) }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Neu verbinden", tint = MailisBlue)
-                            }
-                        }
                     }
                 }
             }

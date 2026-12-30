@@ -12,9 +12,176 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 
 /**
- * Lightweight Markdown formatting & rendering utilities for Mailis's Markdown editor.
+ * Lightweight Markdown formatting, preview, and XSS-safe HTML conversion for Mailis.
  */
 object MarkdownFormatter {
+
+    private val BOLD_REGEX = Regex("""\*\*([^*\n]+?)\*\*""")
+    private val ITALIC_REGEX = Regex("""(?<!\*)\*([^*\n]+?)\*(?!\*)""")
+    private val CODE_REGEX = Regex("""`([^`\n]+?)`""")
+    private val LINK_REGEX = Regex("""\[([^\]\n]+)\]\(([^)\s]+)\)""")
+
+    fun hasMarkdownFormatting(text: String): Boolean {
+        if (text.isBlank()) return false
+        val lines = text.replace("\r\n", "\n").split("\n")
+        val hasBlockSyntax = lines.any { line ->
+            line.startsWith("### ") ||
+                line.startsWith("- ") ||
+                line.startsWith("* ") ||
+                line.trim().startsWith("```")
+        }
+        return hasBlockSyntax ||
+            BOLD_REGEX.containsMatchIn(text) ||
+            ITALIC_REGEX.containsMatchIn(text) ||
+            CODE_REGEX.containsMatchIn(text) ||
+            LINK_REGEX.containsMatchIn(text)
+    }
+
+    /**
+     * Converts Markdown to safe, self-contained HTML for MIME multipart/alternative sending.
+     * Escapes all HTML characters first and permits only http/https/mailto link targets.
+     */
+    fun toHtml(markdown: String): String {
+        val lines = markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        val out = StringBuilder()
+        out.append("<!DOCTYPE html><html><body style=\"font-family:sans-serif;line-height:1.5;color:#1c1c1e;\">")
+        var inList = false
+        var inCodeBlock = false
+
+        fun closeList() {
+            if (inList) {
+                out.append("</ul>")
+                inList = false
+            }
+        }
+
+        lines.forEach { rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("```")) {
+                closeList()
+                if (!inCodeBlock) {
+                    out.append("<pre style=\"background:#f2f2f7;padding:10px;border-radius:6px;overflow-x:auto;\"><code>")
+                    inCodeBlock = true
+                } else {
+                    out.append("</code></pre>")
+                    inCodeBlock = false
+                }
+                return@forEach
+            }
+
+            if (inCodeBlock) {
+                out.append(escapeHtml(rawLine)).append("\n")
+                return@forEach
+            }
+
+            when {
+                rawLine.startsWith("### ") -> {
+                    closeList()
+                    out.append("<h3 style=\"margin:12px 0 6px 0;\">")
+                        .append(inlineToHtml(rawLine.removePrefix("### ")))
+                        .append("</h3>")
+                }
+                rawLine.startsWith("- ") || rawLine.startsWith("* ") -> {
+                    if (!inList) {
+                        out.append("<ul style=\"margin:6px 0;padding-left:20px;\">")
+                        inList = true
+                    }
+                    out.append("<li>").append(inlineToHtml(rawLine.drop(2))).append("</li>")
+                }
+                rawLine.isBlank() -> {
+                    closeList()
+                    out.append("<br>")
+                }
+                else -> {
+                    closeList()
+                    out.append("<p style=\"margin:0 0 8px 0;\">")
+                        .append(inlineToHtml(rawLine))
+                        .append("</p>")
+                }
+            }
+        }
+
+        closeList()
+        if (inCodeBlock) out.append("</code></pre>")
+        out.append("</body></html>")
+        return out.toString()
+    }
+
+    private fun inlineToHtml(line: String): String {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < line.length) {
+            when {
+                line.startsWith("**", i) -> {
+                    val end = line.indexOf("**", i + 2)
+                    if (end > i + 2) {
+                        sb.append("<strong>").append(escapeHtml(line.substring(i + 2, end))).append("</strong>")
+                        i = end + 2
+                    } else {
+                        sb.append("**")
+                        i += 2
+                    }
+                }
+                line[i] == '*' -> {
+                    val end = line.indexOf('*', i + 1)
+                    if (end > i + 1) {
+                        sb.append("<em>").append(escapeHtml(line.substring(i + 1, end))).append("</em>")
+                        i = end + 1
+                    } else {
+                        sb.append('*')
+                        i++
+                    }
+                }
+                line[i] == '`' -> {
+                    val end = line.indexOf('`', i + 1)
+                    if (end > i + 1) {
+                        sb.append("<code style=\"background:#f2f2f7;padding:1px 4px;border-radius:4px;\">")
+                            .append(escapeHtml(line.substring(i + 1, end)))
+                            .append("</code>")
+                        i = end + 1
+                    } else {
+                        sb.append('`')
+                        i++
+                    }
+                }
+                line[i] == '[' -> {
+                    val closeBracket = line.indexOf(']', i + 1)
+                    val openParen = if (closeBracket != -1 && closeBracket + 1 < line.length && line[closeBracket + 1] == '(') closeBracket + 1 else -1
+                    val closeParen = if (openParen != -1) line.indexOf(')', openParen + 1) else -1
+                    if (closeBracket != -1 && openParen != -1 && closeParen != -1) {
+                        val label = line.substring(i + 1, closeBracket)
+                        val url = line.substring(openParen + 1, closeParen).trim()
+                        val safeScheme = url.startsWith("https://", ignoreCase = true) ||
+                            url.startsWith("http://", ignoreCase = true) ||
+                            url.startsWith("mailto:", ignoreCase = true)
+                        if (safeScheme) {
+                            sb.append("<a href=\"").append(escapeHtml(url)).append("\">")
+                                .append(escapeHtml(label))
+                                .append("</a>")
+                        } else {
+                            sb.append(escapeHtml(label))
+                        }
+                        i = closeParen + 1
+                    } else {
+                        sb.append('[')
+                        i++
+                    }
+                }
+                else -> {
+                    sb.append(escapeHtml(line[i].toString()))
+                    i++
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun escapeHtml(text: String): String = text
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&#39;")
 
     fun wrapSelection(value: TextFieldValue, prefix: String, suffix: String = prefix, placeholder: String): TextFieldValue {
         val text = value.text
