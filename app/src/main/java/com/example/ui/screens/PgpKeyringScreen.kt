@@ -60,11 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.EmailViewModel
-import com.example.ui.theme.IOSBlue
-import com.example.ui.theme.IOSGreen
-import com.example.ui.theme.IOSOrange
-import com.example.ui.theme.IOSRed
-import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisBlue
+import com.example.ui.theme.MailisGreen
+import com.example.ui.theme.MailisOrange
+import com.example.ui.theme.MailisRed
+import com.example.ui.theme.MailisSecondaryLabel
 import com.example.util.KeyLookupResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -170,7 +170,7 @@ fun PgpKeyringScreen(
                 title = { Text("PGP Schlüsselring", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("pgp_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = IOSBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = MailisBlue)
                     }
                 },
                 actions = {
@@ -182,7 +182,7 @@ fun PgpKeyringScreen(
                         },
                         modifier = Modifier.testTag("pgp_keyserver_button")
                     ) {
-                        Icon(Icons.Default.CloudDownload, contentDescription = "Keyserver / WKD", tint = IOSBlue)
+                        Icon(Icons.Default.CloudDownload, contentDescription = "Keyserver / WKD", tint = MailisBlue)
                     }
                     IconButton(
                         onClick = {
@@ -194,7 +194,7 @@ fun PgpKeyringScreen(
                         },
                         modifier = Modifier.testTag("pgp_import_button")
                     ) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Schlüssel importieren", tint = IOSBlue)
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Schlüssel importieren", tint = MailisBlue)
                     }
                     IconButton(
                         onClick = {
@@ -205,7 +205,7 @@ fun PgpKeyringScreen(
                         },
                         modifier = Modifier.testTag("pgp_create_button")
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Schlüssel erstellen", tint = IOSBlue)
+                        Icon(Icons.Default.Add, contentDescription = "Schlüssel erstellen", tint = MailisBlue)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -256,7 +256,7 @@ fun PgpKeyringScreen(
             if (statusMessage != null) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = (if (statusIsError) IOSRed else IOSGreen).copy(alpha = 0.14f)
+                    color = (if (statusIsError) MailisRed else MailisGreen).copy(alpha = 0.14f)
                 ) {
                     Text(
                         text = statusMessage!!,
@@ -264,7 +264,7 @@ fun PgpKeyringScreen(
                             .fillMaxWidth()
                             .padding(12.dp),
                         fontSize = 13.sp,
-                        color = if (statusIsError) IOSRed else IOSGreen
+                        color = if (statusIsError) MailisRed else MailisGreen
                     )
                 }
             }
@@ -272,12 +272,12 @@ fun PgpKeyringScreen(
             Text(
                 text = "OpenPGP Schlüsselring (AES-256-GCM geschützt im Android Keystore)",
                 fontSize = 12.sp,
-                color = IOSSecondaryLabel
+                color = MailisSecondaryLabel
             )
 
             if (keys.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Keine PGP-Schlüssel vorhanden.", color = IOSSecondaryLabel)
+                    Text("Keine PGP-Schlüssel vorhanden.", color = MailisSecondaryLabel)
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -296,46 +296,46 @@ fun PgpKeyringScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.VpnKey, contentDescription = null, tint = if (key.isPrivate) IOSGreen else IOSBlue)
+                                        Icon(Icons.Default.VpnKey, contentDescription = null, tint = if (key.isPrivate) MailisGreen else MailisBlue)
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(key.keyName, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                     }
                                     IconButton(
                                         onClick = { scope.launch { viewModel.deleteKey(key.id) } }
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Schlüssel löschen", tint = IOSRed.copy(alpha = 0.8f))
+                                        Icon(Icons.Default.Delete, contentDescription = "Schlüssel löschen", tint = MailisRed.copy(alpha = 0.8f))
                                     }
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = (if (key.isPrivate) IOSGreen else IOSBlue).copy(alpha = 0.15f)
+                                        color = (if (key.isPrivate) MailisGreen else MailisBlue).copy(alpha = 0.15f)
                                     ) {
                                         Text(
                                             if (key.isPrivate) "Privat & Öffentlich" else "Öffentlich",
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             fontSize = 11.sp,
-                                            color = if (key.isPrivate) IOSGreen else IOSBlue,
+                                            color = if (key.isPrivate) MailisGreen else MailisBlue,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = IOSOrange.copy(alpha = 0.15f)
+                                        color = MailisOrange.copy(alpha = 0.15f)
                                     ) {
                                         Text(
                                             key.source,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             fontSize = 11.sp,
-                                            color = IOSOrange,
+                                            color = MailisOrange,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
 
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text("E-Mail: ${key.email}", fontSize = 13.sp, color = IOSSecondaryLabel)
+                                Text("E-Mail: ${key.email}", fontSize = 13.sp, color = MailisSecondaryLabel)
                                 if (!key.fingerprint.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -383,7 +383,7 @@ fun PgpKeyringScreen(
                         singleLine = true
                     )
                     if (dialogError != null) {
-                        Text(dialogError!!, fontSize = 12.sp, color = IOSRed)
+                        Text(dialogError!!, fontSize = 12.sp, color = MailisRed)
                     }
                 }
             },
@@ -402,7 +402,7 @@ fun PgpKeyringScreen(
                             dialogError = null
                         }
                     }
-                }) { Text("Generieren", color = IOSBlue) }
+                }) { Text("Generieren", color = MailisBlue) }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -430,7 +430,7 @@ fun PgpKeyringScreen(
                     Text(
                         "Fügen Sie einen öffentlichen PGP-Schlüsselblock ein.",
                         fontSize = 13.sp,
-                        color = IOSSecondaryLabel
+                        color = MailisSecondaryLabel
                     )
                     OutlinedTextField(
                         value = keyNameInput,
@@ -460,7 +460,7 @@ fun PgpKeyringScreen(
                         maxLines = 4
                     )
                     if (dialogError != null) {
-                        Text(dialogError!!, fontSize = 12.sp, color = IOSRed)
+                        Text(dialogError!!, fontSize = 12.sp, color = MailisRed)
                     }
                 }
             },
@@ -484,7 +484,7 @@ fun PgpKeyringScreen(
                             dialogError = null
                         }
                     }
-                }) { Text("Importieren", color = IOSBlue) }
+                }) { Text("Importieren", color = MailisBlue) }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -507,7 +507,7 @@ fun PgpKeyringScreen(
                     Text(
                         "Sucht automatisch auf keys.openpgp.org und per Web Key Directory (WKD) der Domain.",
                         fontSize = 12.sp,
-                        color = IOSSecondaryLabel
+                        color = MailisSecondaryLabel
                     )
                     OutlinedTextField(
                         value = lookupEmail,
@@ -538,15 +538,15 @@ fun PgpKeyringScreen(
                         Text("Schlüssel abrufen")
                     }
                     if (lookupError != null) {
-                        Text(lookupError!!, fontSize = 12.sp, color = IOSRed)
+                        Text(lookupError!!, fontSize = 12.sp, color = MailisRed)
                     }
                     if (lookupResult != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = IOSGreen.copy(alpha = 0.14f)
+                            color = MailisGreen.copy(alpha = 0.14f)
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Gefunden via ${lookupResult!!.source}", color = IOSGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("Gefunden via ${lookupResult!!.source}", color = MailisGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 Text(lookupResult!!.fingerprint.take(24) + "…", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                             }
                         }
@@ -569,7 +569,7 @@ fun PgpKeyringScreen(
                             statusIsError = false
                             showKeyserverDialog = false
                         }
-                    }) { Text("Importieren", color = IOSBlue) }
+                    }) { Text("Importieren", color = MailisBlue) }
                 }
             },
             dismissButton = {
@@ -590,7 +590,7 @@ fun PgpKeyringScreen(
                     Text(
                         "Schlüsselring wird mit PBKDF2-SHA256 & AES-256-GCM verschlüsselt als .asc gespeichert.",
                         fontSize = 12.sp,
-                        color = IOSSecondaryLabel
+                        color = MailisSecondaryLabel
                     )
                     OutlinedTextField(
                         value = backupPassphrase,
@@ -621,7 +621,7 @@ fun PgpKeyringScreen(
                                 }
                         }
                     }
-                ) { Text("Exportieren", color = IOSBlue) }
+                ) { Text("Exportieren", color = MailisBlue) }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -645,7 +645,7 @@ fun PgpKeyringScreen(
                     Text(
                         "Geben Sie das Passwort der .asc-Backup-Datei ein, um die Schlüssel wiederherzustellen.",
                         fontSize = 12.sp,
-                        color = IOSSecondaryLabel
+                        color = MailisSecondaryLabel
                     )
                     OutlinedTextField(
                         value = backupPassphrase,
@@ -681,7 +681,7 @@ fun PgpKeyringScreen(
                             showRestoreDialog = false
                         }
                     }
-                ) { Text("Wiederherstellen", color = IOSBlue) }
+                ) { Text("Wiederherstellen", color = MailisBlue) }
             },
             dismissButton = {
                 TextButton(onClick = {

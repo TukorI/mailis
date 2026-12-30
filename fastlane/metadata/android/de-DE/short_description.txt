@@ -1,1 +1,1 @@
-Datenschutzfreundlicher Open-Source E-Mail-Client im iOS-Stil
+Datenschutzfreundlicher, minimalistischer Open-Source E-Mail-Client

@@ -100,13 +100,13 @@ import com.example.data.MessageEntity
 import com.example.data.SwipeAction
 import com.example.ui.EmailViewModel
 import com.example.ui.SyncState
-import com.example.ui.theme.IOSBlue
-import com.example.ui.theme.IOSGreen
+import com.example.ui.theme.MailisBlue
+import com.example.ui.theme.MailisGreen
 import androidx.compose.ui.platform.LocalContext
 import com.example.ui.OAuthUiState
-import com.example.ui.theme.IOSOrange
-import com.example.ui.theme.IOSRed
-import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisOrange
+import com.example.ui.theme.MailisRed
+import com.example.ui.theme.MailisSecondaryLabel
 import kotlinx.coroutines.launch
 
 private data class FolderItem(
@@ -138,11 +138,11 @@ fun InboxScreen(
 
     val folders = remember {
         listOf(
-            FolderItem("INBOX", "Posteingang", Icons.Default.Inbox, IOSBlue),
-            FolderItem("SENT", "Gesendet", Icons.Default.Send, IOSGreen),
-            FolderItem("DRAFTS", "Entwürfe", Icons.Default.Drafts, IOSOrange),
+            FolderItem("INBOX", "Posteingang", Icons.Default.Inbox, MailisBlue),
+            FolderItem("SENT", "Gesendet", Icons.Default.Send, MailisGreen),
+            FolderItem("DRAFTS", "Entwürfe", Icons.Default.Drafts, MailisOrange),
             FolderItem("ARCHIVE", "Archiv", Icons.Default.Archive, Color(0xFF5856D6)),
-            FolderItem("TRASH", "Papierkorb", Icons.Default.Delete, IOSRed)
+            FolderItem("TRASH", "Papierkorb", Icons.Default.Delete, MailisRed)
         )
     }
     var selectedTab by remember(account.id) { mutableIntStateOf(0) }
@@ -246,7 +246,7 @@ fun InboxScreen(
                                     onClick = { scope.launch { drawerState.open() } },
                                     modifier = Modifier.testTag("inbox_drawer_button")
                                 ) {
-                                    Icon(Icons.Default.Menu, contentDescription = "Postfächer öffnen", tint = IOSBlue)
+                                    Icon(Icons.Default.Menu, contentDescription = "Postfächer öffnen", tint = MailisBlue)
                                 }
                             }
                         },
@@ -270,7 +270,7 @@ fun InboxScreen(
                                     Icon(
                                         imageVector = Icons.Default.KeyboardArrowDown,
                                         contentDescription = "Profil & Konten öffnen",
-                                        tint = IOSSecondaryLabel,
+                                        tint = MailisSecondaryLabel,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -281,7 +281,7 @@ fun InboxScreen(
                                         "${currentFolder.label} • Nicht angemeldet"
                                     },
                                     fontSize = 12.sp,
-                                    color = if (account.isAuthenticated) IOSSecondaryLabel else IOSOrange,
+                                    color = if (account.isAuthenticated) MailisSecondaryLabel else MailisOrange,
                                     maxLines = 1
                                 )
                             }
@@ -292,7 +292,7 @@ fun InboxScreen(
                                 enabled = !isRefreshing,
                                 modifier = Modifier.testTag("inbox_refresh_button")
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "E-Mails abrufen", tint = IOSBlue)
+                                Icon(Icons.Default.Refresh, contentDescription = "E-Mails abrufen", tint = MailisBlue)
                             }
                             IconButton(
                                 onClick = onNavigateToSettings,
@@ -307,7 +307,7 @@ fun InboxScreen(
                 floatingActionButton = {
                     FloatingActionButton(
                         onClick = onNavigateToCompose,
-                        containerColor = IOSBlue,
+                        containerColor = MailisBlue,
                         contentColor = Color.White,
                         shape = CircleShape,
                         modifier = Modifier.testTag("inbox_compose_fab")
@@ -326,14 +326,14 @@ fun InboxScreen(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = { Text("Suchen...") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = IOSSecondaryLabel) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MailisSecondaryLabel) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(
                                     onClick = { searchQuery = "" },
                                     modifier = Modifier.testTag("inbox_search_clear_button")
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Suche löschen", tint = IOSSecondaryLabel)
+                                    Icon(Icons.Default.Close, contentDescription = "Suche löschen", tint = MailisSecondaryLabel)
                                 }
                             }
                         },
@@ -350,7 +350,7 @@ fun InboxScreen(
                         is SyncState.NeedsPassword -> {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = IOSOrange.copy(alpha = 0.14f),
+                                color = MailisOrange.copy(alpha = 0.14f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -371,7 +371,7 @@ fun InboxScreen(
                                     ) {
                                         Text(
                                             text = if (account.isMicrosoftOAuth()) "Microsoft Login" else "Anmelden",
-                                            color = IOSBlue,
+                                            color = MailisBlue,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -381,7 +381,7 @@ fun InboxScreen(
                         is SyncState.Error -> {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = IOSRed.copy(alpha = 0.12f),
+                                color = MailisRed.copy(alpha = 0.12f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -393,11 +393,11 @@ fun InboxScreen(
                                     Text(
                                         text = state.message,
                                         fontSize = 12.sp,
-                                        color = IOSRed,
+                                        color = MailisRed,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(onClick = { viewModel.clearSyncState() }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Schließen", tint = IOSRed, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Close, contentDescription = "Schließen", tint = MailisRed, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -406,7 +406,7 @@ fun InboxScreen(
                             if (state.newMessages > 0) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = IOSGreen.copy(alpha = 0.12f),
+                                    color = MailisGreen.copy(alpha = 0.12f),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -418,11 +418,11 @@ fun InboxScreen(
                                         Text(
                                             text = "${state.newMessages} neue E-Mail(s) abgerufen.",
                                             fontSize = 12.sp,
-                                            color = IOSGreen,
+                                            color = MailisGreen,
                                             modifier = Modifier.weight(1f)
                                         )
                                         IconButton(onClick = { viewModel.clearSyncState() }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Schließen", tint = IOSGreen, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Close, contentDescription = "Schließen", tint = MailisGreen, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -435,7 +435,7 @@ fun InboxScreen(
                         is OAuthUiState.Exchanging -> {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = IOSBlue.copy(alpha = 0.12f),
+                                color = MailisBlue.copy(alpha = 0.12f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -443,7 +443,7 @@ fun InboxScreen(
                                 Text(
                                     text = "Microsoft-Anmeldung wird abgeschlossen…",
                                     fontSize = 12.sp,
-                                    color = IOSBlue,
+                                    color = MailisBlue,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 )
                             }
@@ -451,7 +451,7 @@ fun InboxScreen(
                         is OAuthUiState.Error -> {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = IOSRed.copy(alpha = 0.12f),
+                                color = MailisRed.copy(alpha = 0.12f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -463,11 +463,11 @@ fun InboxScreen(
                                     Text(
                                         text = oState.message,
                                         fontSize = 12.sp,
-                                        color = IOSRed,
+                                        color = MailisRed,
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(onClick = { viewModel.clearOAuthState() }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Schließen", tint = IOSRed, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Close, contentDescription = "Schließen", tint = MailisRed, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -499,13 +499,13 @@ fun InboxScreen(
                                             Icon(
                                                 currentFolder.icon,
                                                 contentDescription = null,
-                                                tint = IOSSecondaryLabel,
+                                                tint = MailisSecondaryLabel,
                                                 modifier = Modifier.size(56.dp)
                                             )
                                             Spacer(modifier = Modifier.height(10.dp))
                                             Text(
                                                 "Keine Nachrichten in ${currentFolder.label}",
-                                                color = IOSSecondaryLabel,
+                                                color = MailisSecondaryLabel,
                                                 fontSize = 15.sp
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
@@ -515,7 +515,7 @@ fun InboxScreen(
                                                 } else {
                                                     "Ziehe nach unten oder tippe auf Anmelden"
                                                 },
-                                                color = IOSSecondaryLabel,
+                                                color = MailisSecondaryLabel,
                                                 fontSize = 12.sp
                                             )
                                             if (!account.isAuthenticated) {
@@ -525,7 +525,7 @@ fun InboxScreen(
                                                 ) {
                                                     Text(
                                                         text = if (account.isMicrosoftOAuth()) "Mit Microsoft anmelden" else "Jetzt anmelden",
-                                                        color = IOSBlue,
+                                                        color = MailisBlue,
                                                         fontWeight = FontWeight.SemiBold
                                                     )
                                                 }
@@ -615,14 +615,14 @@ fun InboxScreen(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(IOSBlue.copy(alpha = 0.16f)),
+                            .background(MailisBlue.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = displayName.take(1).uppercase(),
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
-                            color = IOSBlue
+                            color = MailisBlue
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
@@ -637,21 +637,21 @@ fun InboxScreen(
                         Text(
                             text = "${account.providerName} • ${account.email}",
                             fontSize = 13.sp,
-                            color = IOSSecondaryLabel,
+                            color = MailisSecondaryLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = (if (account.isAuthenticated) IOSGreen else IOSOrange).copy(alpha = 0.15f)
+                        color = (if (account.isAuthenticated) MailisGreen else MailisOrange).copy(alpha = 0.15f)
                     ) {
                         Text(
                             text = if (account.isAuthenticated) "Angemeldet" else "Offline",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (account.isAuthenticated) IOSGreen else IOSOrange
+                            color = if (account.isAuthenticated) MailisGreen else MailisOrange
                         )
                     }
                 }
@@ -667,7 +667,7 @@ fun InboxScreen(
                             .height(48.dp)
                             .testTag("profile_sheet_login_button"),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = IOSBlue)
+                        colors = ButtonDefaults.buttonColors(containerColor = MailisBlue)
                     ) {
                         Text(
                             text = if (account.isMicrosoftOAuth()) {
@@ -703,15 +703,15 @@ fun InboxScreen(
                                         modifier = Modifier
                                             .size(10.dp)
                                             .clip(CircleShape)
-                                            .background(if (item.isAuthenticated) IOSGreen else IOSOrange)
+                                            .background(if (item.isAuthenticated) MailisGreen else MailisOrange)
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(itemName, fontSize = 14.sp, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal)
-                                        Text(item.email, fontSize = 12.sp, color = IOSSecondaryLabel)
+                                        Text(item.email, fontSize = 12.sp, color = MailisSecondaryLabel)
                                     }
                                     if (isCurrent) {
-                                        Icon(Icons.Default.Check, contentDescription = "Aktiv", tint = IOSBlue, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Check, contentDescription = "Aktiv", tint = MailisBlue, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (index < allAccounts.lastIndex) {
@@ -732,7 +732,7 @@ fun InboxScreen(
                     Column {
                         SidebarToolRow(
                             icon = Icons.Default.Person,
-                            tint = IOSBlue,
+                            tint = MailisBlue,
                             label = "Profil & Signatur bearbeiten",
                             tag = "profile_sheet_settings_row",
                             onClick = {
@@ -746,7 +746,7 @@ fun InboxScreen(
                         )
                         SidebarToolRow(
                             icon = Icons.Default.PersonAdd,
-                            tint = IOSGreen,
+                            tint = MailisGreen,
                             label = "Weiteres Konto hinzufügen",
                             tag = "profile_sheet_add_account_row",
                             onClick = {
@@ -772,7 +772,7 @@ fun InboxScreen(
                     Text(
                         text = account.email,
                         fontSize = 13.sp,
-                        color = IOSSecondaryLabel
+                        color = MailisSecondaryLabel
                     )
                     OutlinedTextField(
                         value = loginPassword,
@@ -793,7 +793,7 @@ fun InboxScreen(
                         showLoginDialog = false
                         viewModel.syncFolder(account, currentFolder.key, passwordOverride = pw)
                     }
-                ) { Text("Anmelden", color = IOSBlue, fontWeight = FontWeight.Bold) }
+                ) { Text("Anmelden", color = MailisBlue, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -852,7 +852,7 @@ private fun MailboxSidebar(
             Text(
                 text = if (isAuthenticated) email else "$email • Nicht angemeldet",
                 fontSize = 12.sp,
-                color = if (isAuthenticated) IOSSecondaryLabel else IOSOrange,
+                color = if (isAuthenticated) MailisSecondaryLabel else MailisOrange,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -869,7 +869,7 @@ private fun MailboxSidebar(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (isSelected) IOSBlue.copy(alpha = 0.12f) else Color.Transparent)
+                            .background(if (isSelected) MailisBlue.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable { onSelectFolder(index) }
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                             .testTag("sidebar_folder_${folder.key.lowercase()}"),
@@ -894,14 +894,14 @@ private fun MailboxSidebar(
                             text = folder.label,
                             fontSize = 15.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) IOSBlue else MaterialTheme.colorScheme.onSurface,
+                            color = if (isSelected) MailisBlue else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         if (count > 0) {
                             Text(
                                 text = count.toString(),
                                 fontSize = 14.sp,
-                                color = if (folder.key == "INBOX") IOSBlue else IOSSecondaryLabel,
+                                color = if (folder.key == "INBOX") MailisBlue else MailisSecondaryLabel,
                                 fontWeight = if (folder.key == "INBOX") FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
@@ -923,7 +923,7 @@ private fun MailboxSidebar(
             Column {
                 SidebarToolRow(
                     icon = Icons.Default.VpnKey,
-                    tint = IOSGreen,
+                    tint = MailisGreen,
                     label = "PGP Schlüsselring",
                     tag = "sidebar_pgp_row",
                     onClick = onOpenPgp
@@ -934,7 +934,7 @@ private fun MailboxSidebar(
                 )
                 SidebarToolRow(
                     icon = Icons.Default.Description,
-                    tint = IOSOrange,
+                    tint = MailisOrange,
                     label = "Vorlagen",
                     tag = "sidebar_templates_row",
                     onClick = onOpenTemplates
@@ -945,7 +945,7 @@ private fun MailboxSidebar(
                 )
                 SidebarToolRow(
                     icon = Icons.Default.Settings,
-                    tint = IOSSecondaryLabel,
+                    tint = MailisSecondaryLabel,
                     label = "Einstellungen",
                     tag = "sidebar_settings_row",
                     onClick = onOpenSettings
@@ -1049,10 +1049,10 @@ private fun SwipeableMessageItem(
                 SwipeToDismissBoxValue.Settled -> SwipeAction.NONE
             }
             val bgColor = when (action) {
-                SwipeAction.DELETE -> IOSRed
-                SwipeAction.ARCHIVE -> IOSBlue
-                SwipeAction.TOGGLE_READ -> IOSGreen
-                SwipeAction.STAR -> IOSOrange
+                SwipeAction.DELETE -> MailisRed
+                SwipeAction.ARCHIVE -> MailisBlue
+                SwipeAction.TOGGLE_READ -> MailisGreen
+                SwipeAction.STAR -> MailisOrange
                 SwipeAction.NONE -> Color.Transparent
             }
             val icon = when (action) {
@@ -1114,7 +1114,7 @@ private fun MessageItemCard(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(IOSBlue)
+                        .background(MailisBlue)
                 )
             } else {
                 Spacer(modifier = Modifier.width(10.dp))
@@ -1138,13 +1138,13 @@ private fun MessageItemCard(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (message.hasAttachments) {
-                            Icon(Icons.Default.AttachFile, contentDescription = "Anhang", tint = IOSSecondaryLabel, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.AttachFile, contentDescription = "Anhang", tint = MailisSecondaryLabel, modifier = Modifier.size(15.dp))
                         }
                         if (message.expiresAt != null) {
-                            Icon(Icons.Default.Timer, contentDescription = "Verfallsdatum", tint = IOSOrange, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Timer, contentDescription = "Verfallsdatum", tint = MailisOrange, modifier = Modifier.size(15.dp))
                         }
                         if (message.isEncrypted || message.pgpStatus == "VALID" || message.pgpStatus == "ENCRYPTED") {
-                            Icon(Icons.Default.Lock, contentDescription = "PGP", tint = IOSGreen, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Lock, contentDescription = "PGP", tint = MailisGreen, modifier = Modifier.size(15.dp))
                         }
                     }
                 }
@@ -1173,7 +1173,7 @@ private fun MessageItemCard(
                 Text(
                     text = previewText,
                     fontSize = 13.sp,
-                    color = IOSSecondaryLabel,
+                    color = MailisSecondaryLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1183,7 +1183,7 @@ private fun MessageItemCard(
                 Icon(
                     imageVector = if (message.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
                     contentDescription = "Markieren",
-                    tint = if (message.isStarred) Color(0xFFFFCC00) else IOSSecondaryLabel
+                    tint = if (message.isStarred) Color(0xFFFFCC00) else MailisSecondaryLabel
                 )
             }
         }

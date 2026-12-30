@@ -49,9 +49,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.TemplateEntity
 import com.example.ui.EmailViewModel
-import com.example.ui.theme.IOSBlue
-import com.example.ui.theme.IOSRed
-import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisBlue
+import com.example.ui.theme.MailisRed
+import com.example.ui.theme.MailisSecondaryLabel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,7 +73,7 @@ fun TemplatesScreen(
                 title = { Text("E-Mail-Vorlagen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("templates_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = IOSBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = MailisBlue)
                     }
                 },
                 actions = {
@@ -86,7 +86,7 @@ fun TemplatesScreen(
                         },
                         modifier = Modifier.testTag("add_template_button")
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Neue Vorlage", tint = IOSBlue)
+                        Icon(Icons.Default.Add, contentDescription = "Neue Vorlage", tint = MailisBlue)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -102,9 +102,9 @@ fun TemplatesScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Description, contentDescription = null, tint = IOSSecondaryLabel)
+                    Icon(Icons.Default.Description, contentDescription = null, tint = MailisSecondaryLabel)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Noch keine Vorlagen gespeichert.", color = IOSSecondaryLabel)
+                    Text("Noch keine Vorlagen gespeichert.", color = MailisSecondaryLabel)
                 }
             }
         } else {
@@ -141,21 +141,21 @@ fun TemplatesScreen(
                                         showEditor = true
                                     }
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Bearbeiten", tint = IOSBlue)
+                                    Icon(Icons.Default.Edit, contentDescription = "Bearbeiten", tint = MailisBlue)
                                 }
                                 IconButton(
                                     onClick = {
                                         scope.launch { viewModel.deleteTemplate(tpl.id) }
                                     }
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = IOSRed)
+                                    Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = MailisRed)
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = tpl.content,
                                 fontSize = 13.sp,
-                                color = IOSSecondaryLabel,
+                                color = MailisSecondaryLabel,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -204,7 +204,7 @@ fun TemplatesScreen(
                         }
                     }
                 ) {
-                    Text("Speichern", color = IOSBlue)
+                    Text("Speichern", color = MailisBlue)
                 }
             },
             dismissButton = {

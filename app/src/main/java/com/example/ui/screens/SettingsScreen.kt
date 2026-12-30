@@ -67,11 +67,11 @@ import com.example.R
 import com.example.data.AccountEntity
 import com.example.data.SwipeAction
 import com.example.ui.EmailViewModel
-import com.example.ui.theme.IOSBlue
-import com.example.ui.theme.IOSGreen
-import com.example.ui.theme.IOSOrange
-import com.example.ui.theme.IOSRed
-import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisBlue
+import com.example.ui.theme.MailisGreen
+import com.example.ui.theme.MailisOrange
+import com.example.ui.theme.MailisRed
+import com.example.ui.theme.MailisSecondaryLabel
 import com.example.ui.theme.MailisSwitch
 import com.example.util.ImapConnectionState
 import kotlinx.coroutines.launch
@@ -105,7 +105,7 @@ fun SettingsScreen(
                 title = { Text("Einstellungen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = IOSBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = MailisBlue)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -128,11 +128,11 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.Person, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text("Konto & Signatur", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("${account.providerName} • ${account.email}", fontSize = 12.sp, color = IOSSecondaryLabel)
+                            Text("${account.providerName} • ${account.email}", fontSize = 12.sp, color = MailisSecondaryLabel)
                         }
                     }
 
@@ -160,7 +160,7 @@ fun SettingsScreen(
                             Text(
                                 text = if (account.signatureEnabled) "Aktiv (z. B. „Gesendet mit Mailis“)" else "Deaktiviert",
                                 fontSize = 12.sp,
-                                color = IOSSecondaryLabel
+                                color = MailisSecondaryLabel
                             )
                         }
                         MailisSwitch(
@@ -189,7 +189,7 @@ fun SettingsScreen(
                     }
 
                     if (accountFeedback != null) {
-                        Text(accountFeedback!!, fontSize = 12.sp, color = IOSGreen)
+                        Text(accountFeedback!!, fontSize = 12.sp, color = MailisGreen)
                     }
 
                     TextButton(
@@ -208,7 +208,7 @@ fun SettingsScreen(
                             .align(Alignment.End)
                             .testTag("settings_account_save_button")
                     ) {
-                        Text("Speichern", color = IOSBlue, fontWeight = FontWeight.SemiBold)
+                        Text("Speichern", color = MailisBlue, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -225,11 +225,11 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Sync, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Default.Sync, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text("Echtzeit-Abruf (IMAP IDLE)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("${account.imapHost}:${account.imapPort}", fontSize = 12.sp, color = IOSSecondaryLabel)
+                                Text("${account.imapHost}:${account.imapPort}", fontSize = 12.sp, color = MailisSecondaryLabel)
                             }
                         }
                         MailisSwitch(
@@ -239,18 +239,18 @@ fun SettingsScreen(
                     }
                     val (statusColor, statusLabel) = when {
                         !account.isAuthenticated ->
-                            IOSOrange to "Nicht verbunden — bitte zuerst im Konto anmelden"
+                            MailisOrange to "Nicht verbunden — bitte zuerst im Konto anmelden"
                         else -> when (val s = imapState) {
                             is ImapConnectionState.IdleActive ->
-                                IOSGreen to "Verbunden (${if (s.supportsIdle) "IDLE aktiv" else "NOOP aktiv"})"
+                                MailisGreen to "Verbunden (${if (s.supportsIdle) "IDLE aktiv" else "NOOP aktiv"})"
                             is ImapConnectionState.Connecting ->
-                                IOSOrange to "Verbinde mit ${s.host}…"
+                                MailisOrange to "Verbinde mit ${s.host}…"
                             is ImapConnectionState.NotAuthenticated ->
-                                IOSOrange to "Nicht verbunden — Anmeldung erforderlich"
+                                MailisOrange to "Nicht verbunden — Anmeldung erforderlich"
                             is ImapConnectionState.Error ->
-                                IOSRed to s.message
+                                MailisRed to s.message
                             ImapConnectionState.Disconnected ->
-                                IOSSecondaryLabel to "Getrennt (bereit)"
+                                MailisSecondaryLabel to "Getrennt (bereit)"
                         }
                     }
                     Row(
@@ -261,7 +261,7 @@ fun SettingsScreen(
                         Text(statusLabel, fontSize = 12.sp, color = statusColor, modifier = Modifier.weight(1f))
                         if (settings.isImapIdleEnabled && account.isAuthenticated) {
                             IconButton(onClick = { viewModel.reconnectImapIdle(account) }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Neu verbinden", tint = IOSBlue)
+                                Icon(Icons.Default.Refresh, contentDescription = "Neu verbinden", tint = MailisBlue)
                             }
                         }
                     }
@@ -299,11 +299,11 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Swipe, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.Swipe, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Wischgesten", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
-                    Text("Nach links wischen", fontSize = 12.sp, color = IOSSecondaryLabel)
+                    Text("Nach links wischen", fontSize = 12.sp, color = MailisSecondaryLabel)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -316,7 +316,7 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Text("Nach rechts wischen", fontSize = 12.sp, color = IOSSecondaryLabel)
+                    Text("Nach rechts wischen", fontSize = 12.sp, color = MailisSecondaryLabel)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -348,11 +348,11 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Description, contentDescription = null, tint = IOSBlue)
+                            Icon(Icons.Default.Description, contentDescription = null, tint = MailisBlue)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text("E-Mail-Vorlagen verwalten", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = IOSSecondaryLabel)
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MailisSecondaryLabel)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                     Row(
@@ -365,11 +365,11 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = IOSBlue)
+                            Icon(Icons.Default.Add, contentDescription = null, tint = MailisBlue)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text("Weiteres E-Mail-Konto hinzufügen", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = IOSSecondaryLabel)
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MailisSecondaryLabel)
                     }
                 }
             }
@@ -381,14 +381,14 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Translate, contentDescription = null, tint = IOSBlue)
+                        Icon(Icons.Default.Translate, contentDescription = null, tint = MailisBlue)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Übersetzer-Server (LibreTranslate)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                     Text(
                         text = "Optional: Eigene selbst gehostete Instanz ohne API-Key. Leer lassen, um den Übersetzer auszublenden (der öffentliche Server libretranslate.com benötigt sonst einen bezahlten API-Key).",
                         fontSize = 12.sp,
-                        color = IOSSecondaryLabel,
+                        color = MailisSecondaryLabel,
                         lineHeight = 16.sp
                     )
                     OutlinedTextField(
@@ -408,7 +408,7 @@ fun SettingsScreen(
                         Text(
                             text = translatorFeedback!!,
                             fontSize = 12.sp,
-                            color = if (translatorIsError) IOSRed else IOSGreen
+                            color = if (translatorIsError) MailisRed else MailisGreen
                         )
                     }
                     TextButton(
@@ -433,7 +433,7 @@ fun SettingsScreen(
                             .align(Alignment.End)
                             .testTag("settings_translator_save_button")
                     ) {
-                        Text("Speichern", color = IOSBlue)
+                        Text("Speichern", color = MailisBlue)
                     }
                 }
             }
@@ -465,7 +465,7 @@ fun SettingsScreen(
                         Icon(
                             Icons.Default.LocalCafe,
                             contentDescription = null,
-                            tint = IOSOrange,
+                            tint = MailisOrange,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -478,7 +478,7 @@ fun SettingsScreen(
                             Text(
                                 text = stringResource(R.string.settings_support_subtitle),
                                 fontSize = 12.sp,
-                                color = IOSSecondaryLabel
+                                color = MailisSecondaryLabel
                             )
                         }
                     }
@@ -486,7 +486,7 @@ fun SettingsScreen(
                     Icon(
                         Icons.Default.OpenInNew,
                         contentDescription = stringResource(R.string.settings_support_open_desc),
-                        tint = IOSSecondaryLabel,
+                        tint = MailisSecondaryLabel,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -505,11 +505,11 @@ fun SettingsScreen(
                         .testTag("settings_delete_account_row"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = IOSRed)
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = MailisRed)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text("Konto aus Mailis entfernen", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = IOSRed)
-                        Text("Löscht lokale Zugangsdaten & gespeicherte Kopien auf diesem Gerät", fontSize = 12.sp, color = IOSSecondaryLabel)
+                        Text("Konto aus Mailis entfernen", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MailisRed)
+                        Text("Löscht lokale Zugangsdaten & gespeicherte Kopien auf diesem Gerät", fontSize = 12.sp, color = MailisSecondaryLabel)
                     }
                 }
             }
@@ -535,7 +535,7 @@ fun SettingsScreen(
                         }
                     }
                 ) {
-                    Text("Entfernen", color = IOSRed, fontWeight = FontWeight.Bold)
+                    Text("Entfernen", color = MailisRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -561,11 +561,11 @@ private fun SettingsToggleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-            Icon(icon, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(22.dp))
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                Text(subtitle, fontSize = 12.sp, color = IOSSecondaryLabel)
+                Text(subtitle, fontSize = 12.sp, color = MailisSecondaryLabel)
             }
         }
         Spacer(modifier = Modifier.width(8.dp))

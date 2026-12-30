@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,11 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.EmailViewModel
 import com.example.ui.OAuthUiState
 import com.example.ui.PendingAccountSetup
-import com.example.ui.theme.IOSBlue
-import com.example.ui.theme.IOSGreen
-import com.example.ui.theme.IOSOrange
-import com.example.ui.theme.IOSRed
-import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisBlue
+import com.example.ui.theme.MailisRed
+import com.example.ui.theme.MailisSecondaryLabel
 import com.example.ui.theme.MailisSwitch
 import com.example.util.UrlValidator
 import kotlinx.coroutines.launch
@@ -63,6 +60,7 @@ import kotlinx.coroutines.launch
 private data class MailProviderPreset(
     val name: String,
     val imapHost: String,
+    val imapPort: Int = 993,
     val smtpHost: String,
     val smtpPort: Int
 )
@@ -74,12 +72,13 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
     val oauthState by viewModel.oauthState.collectAsStateWithLifecycle()
     val providers = remember {
         listOf(
-            MailProviderPreset("Gmail", "imap.gmail.com", "smtp.gmail.com", 465),
-            MailProviderPreset("Outlook", "outlook.office365.com", "smtp.office365.com", 587),
-            MailProviderPreset("GMX", "imap.gmx.net", "mail.gmx.net", 465),
-            MailProviderPreset("Web.de", "imap.web.de", "smtp.web.de", 465),
-            MailProviderPreset("iCloud", "imap.mail.me.com", "smtp.mail.me.com", 587),
-            MailProviderPreset("Benutzerdefiniert", "imap.example.com", "smtp.example.com", 465)
+            MailProviderPreset("Outlook", "outlook.office365.com", 993, "smtp.office365.com", 587),
+            MailProviderPreset("GMX", "imap.gmx.net", 993, "mail.gmx.net", 465),
+            MailProviderPreset("Gmail", "imap.gmail.com", 993, "smtp.gmail.com", 465),
+            MailProviderPreset("iCloud", "imap.mail.me.com", 993, "smtp.mail.me.com", 587),
+            MailProviderPreset("mailbox.org", "imap.mailbox.org", 993, "smtp.mailbox.org", 465),
+            MailProviderPreset("Posteo", "posteo.de", 993, "posteo.de", 465),
+            MailProviderPreset("Benutzerdefiniert", "", 993, "", 465)
         )
     }
 
@@ -87,9 +86,10 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
     var displayName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var imapHost by remember { mutableStateOf("imap.gmail.com") }
-    var smtpHost by remember { mutableStateOf("smtp.gmail.com") }
-    var smtpPort by remember { mutableStateOf(465) }
+    var imapHost by remember { mutableStateOf(providers.first().imapHost) }
+    var imapPortText by remember { mutableStateOf(providers.first().imapPort.toString()) }
+    var smtpHost by remember { mutableStateOf(providers.first().smtpHost) }
+    var smtpPortText by remember { mutableStateOf(providers.first().smtpPort.toString()) }
     var signature by remember { mutableStateOf("--\nGesendet mit Mailis") }
     var signatureEnabled by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(false) }
@@ -115,6 +115,8 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
         val trimmedEmail = email.trim()
         val imapCheck = UrlValidator.validatePublicHost(imapHost)
         val smtpCheck = UrlValidator.validatePublicHost(smtpHost)
+        val parsedImapPort = imapPortText.trim().toIntOrNull()
+        val parsedSmtpPort = smtpPortText.trim().toIntOrNull()
         when {
             !Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches() -> {
                 formError = "Bitte eine gültige E-Mail-Adresse eingeben."
@@ -124,8 +126,16 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                 formError = "IMAP-Server ungültig: ${imapCheck.exceptionOrNull()?.localizedMessage}"
                 return
             }
+            parsedImapPort == null || parsedImapPort !in 1..65535 -> {
+                formError = "Bitte einen gültigen IMAP-Port eingeben (Standard: 993)."
+                return
+            }
             smtpCheck.isFailure -> {
                 formError = "SMTP-Server ungültig: ${smtpCheck.exceptionOrNull()?.localizedMessage}"
+                return
+            }
+            parsedSmtpPort == null || parsedSmtpPort !in 1..65535 -> {
+                formError = "Bitte einen gültigen SMTP-Port eingeben (z. B. 465 oder 587)."
                 return
             }
             !skipAuth && password.isBlank() -> {
@@ -145,9 +155,9 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                 email = trimmedEmail,
                 password = if (skipAuth) "" else pw,
                 imapHost = imapCheck.getOrThrow(),
-                imapPort = 993,
+                imapPort = parsedImapPort,
                 smtpHost = smtpCheck.getOrThrow(),
-                smtpPort = smtpPort,
+                smtpPort = parsedSmtpPort,
                 signature = signature,
                 signatureEnabled = signatureEnabled,
                 skipAuth = skipAuth
@@ -177,7 +187,7 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
         Icon(
             imageVector = Icons.Default.Mail,
             contentDescription = "Mailis",
-            tint = IOSBlue,
+            tint = MailisBlue,
             modifier = Modifier.size(52.dp)
         )
 
@@ -192,7 +202,7 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
         Text(
             text = "Echte IMAP-Anmeldung über TLS",
             style = MaterialTheme.typography.bodyMedium,
-            color = IOSSecondaryLabel
+            color = MailisSecondaryLabel
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -213,14 +223,15 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                     .clickable {
                         selectedProvider = provider
                         imapHost = provider.imapHost
+                        imapPortText = provider.imapPort.toString()
                         smtpHost = provider.smtpHost
-                        smtpPort = provider.smtpPort
+                        smtpPortText = provider.smtpPort.toString()
                         formError = null
                         showLocalFallback = false
                     },
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isSelected) IOSBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface
+                    containerColor = if (isSelected) MailisBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface
                 )
             ) {
                 Row(
@@ -233,34 +244,11 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                     Text(
                         text = provider.name,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) IOSBlue else MaterialTheme.colorScheme.onSurface
+                        color = if (isSelected) MailisBlue else MaterialTheme.colorScheme.onSurface
                     )
                     if (isSelected) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "Ausgewählt", tint = IOSBlue)
+                        Icon(Icons.Default.CheckCircle, contentDescription = "Ausgewählt", tint = MailisBlue)
                     }
-                }
-            }
-        }
-
-        if (selectedProvider.name == "Outlook") {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = IOSGreen.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = IOSGreen, modifier = Modifier.size(20.dp))
-                    Text(
-                        text = "Microsoft OAuth2 (PKCE) ist aktiviert. Melde dich sicher im Browser an — kein Passwort in Mailis nötig. Stelle sicher, dass in Outlook.com unter Einstellungen → E-Mail → Weiterleitung und IMAP der Zugriff aktiviert ist.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        lineHeight = 17.sp
-                    )
                 }
             }
         }
@@ -304,10 +292,24 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                     password = it
                     formError = null
                 },
-                label = { Text("Passwort / App-Passwort") },
+                label = {
+                    Text(
+                        if (selectedProvider.name == "Gmail" || selectedProvider.name == "iCloud") {
+                            "App-Passwort"
+                        } else {
+                            "Passwort / App-Passwort"
+                        }
+                    )
+                },
                 visualTransformation = PasswordVisualTransformation(),
                 supportingText = {
-                    Text("Wird per IMAP-TLS geprüft und geschützt im Android Keystore gespeichert.")
+                    Text(
+                        if (selectedProvider.name == "Gmail" || selectedProvider.name == "iCloud") {
+                            "App-Passwort erforderlich — wird geschützt im Android Keystore gespeichert."
+                        } else {
+                            "Geschützt im Android Keystore gespeichert."
+                        }
+                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -319,23 +321,59 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
 
         if (selectedProvider.name == "Benutzerdefiniert") {
             Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
-                value = imapHost,
-                onValueChange = { imapHost = it },
-                label = { Text("IMAP-Server") },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = imapHost,
+                    onValueChange = { imapHost = it },
+                    label = { Text("IMAP-Server") },
+                    placeholder = { Text("z. B. imap.mailbox.org") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("setup_imap_host_input"),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = imapPortText,
+                    onValueChange = { imapPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                    label = { Text("Port") },
+                    modifier = Modifier
+                        .width(92.dp)
+                        .testTag("setup_imap_port_input"),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
-                value = smtpHost,
-                onValueChange = { smtpHost = it },
-                label = { Text("SMTP-Server") },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = smtpHost,
+                    onValueChange = { smtpHost = it },
+                    label = { Text("SMTP-Server") },
+                    placeholder = { Text("z. B. smtp.mailbox.org") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("setup_smtp_host_input"),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = smtpPortText,
+                    onValueChange = { smtpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                    label = { Text("Port") },
+                    modifier = Modifier
+                        .width(92.dp)
+                        .testTag("setup_smtp_port_input"),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -372,14 +410,14 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
         if (formError != null) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = IOSRed.copy(alpha = 0.12f),
+                color = MailisRed.copy(alpha = 0.12f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
             ) {
                 Text(
                     text = formError!!,
-                    color = IOSRed,
+                    color = MailisRed,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(12.dp)
                 )
@@ -400,9 +438,9 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                             displayName = displayName,
                             email = email.trim(),
                             imapHost = imapHost.trim(),
-                            imapPort = 993,
+                            imapPort = imapPortText.trim().toIntOrNull() ?: 993,
                             smtpHost = smtpHost.trim(),
-                            smtpPort = smtpPort,
+                            smtpPort = smtpPortText.trim().toIntOrNull() ?: 587,
                             signature = signature,
                             signatureEnabled = signatureEnabled
                         )
@@ -413,7 +451,7 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                     .height(50.dp)
                     .testTag("setup_microsoft_oauth_button"),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = IOSBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = MailisBlue),
                 enabled = !isOAuthBusy && !isLoading
             ) {
                 if (isOAuthBusy) {
@@ -436,7 +474,7 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                     .height(50.dp)
                     .testTag("setup_submit_button"),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = IOSBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = MailisBlue),
                 enabled = !isLoading && email.isNotBlank()
             ) {
                 if (isLoading) {
@@ -459,7 +497,7 @@ fun AccountSetupScreen(viewModel: EmailViewModel, onAccountAdded: (Long) -> Unit
                     .testTag("setup_local_only_button"),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Ohne Anmeldung nur lokal speichern", fontSize = 14.sp, color = IOSSecondaryLabel)
+                Text("Ohne Anmeldung nur lokal speichern", fontSize = 14.sp, color = MailisSecondaryLabel)
             }
         }
 

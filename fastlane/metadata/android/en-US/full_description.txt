@@ -1,9 +1,9 @@
-Mailis is a 100% open-source, privacy-focused email client for Android with a clean iOS/Cupertino-inspired interface — built completely without Firebase, Google Play Services, ads, or trackers.
+Mailis is a 100% open-source, privacy-focused email client for Android with a clean, minimalist interface — built completely without Firebase, Google Play Services, ads, or trackers.
 
 Features:
 - Real TLS IMAP & SMTP support (STARTTLS and implicit TLS) with strict SNI & certificate hostname verification
 - Microsoft / Outlook OAuth2 (PKCE) sign-in via system browser + XOAUTH2 for IMAP & SMTP
-- Provider presets for Outlook, Gmail, GMX, Web.de, iCloud, and custom IMAP/SMTP servers
+- Provider presets for Outlook, GMX, Gmail & iCloud (via app password), mailbox.org, Posteo, and custom IMAP/SMTP servers
 - Sandboxed HTML email viewer (JavaScript disabled, strict CSP, external images blocked by default with one-tap "Load images")
 - Local Android Keystore AES-256-GCM encryption for cached messages, credentials, and private keys
 - Multi-account management, Unified Inbox, folder sidebar, and customizable left/right swipe gestures

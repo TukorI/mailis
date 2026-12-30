@@ -34,7 +34,7 @@ import com.example.ui.screens.MessageDetailScreen
 import com.example.ui.screens.PgpKeyringScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TemplatesScreen
-import com.example.ui.theme.IOSBlue
+import com.example.ui.theme.MailisBlue
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.MicrosoftOAuthManager
 import com.example.util.NotificationHelper
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
             MyApplicationTheme(darkTheme = useDarkTheme) {
                 if (!accountsLoaded) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = IOSBlue)
+                        CircularProgressIndicator(color = MailisBlue)
                     }
                 } else {
                     val navController = rememberNavController()

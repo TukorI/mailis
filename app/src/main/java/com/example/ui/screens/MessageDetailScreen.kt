@@ -76,11 +76,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AttachmentItem
 import com.example.data.MessageEntity
 import com.example.ui.EmailViewModel
-import com.example.ui.theme.IOSBlue
-import com.example.ui.theme.IOSGreen
-import com.example.ui.theme.IOSOrange
-import com.example.ui.theme.IOSRed
-import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisBlue
+import com.example.ui.theme.MailisGreen
+import com.example.ui.theme.MailisOrange
+import com.example.ui.theme.MailisRed
+import com.example.ui.theme.MailisSecondaryLabel
 import com.example.util.MarkdownFormatter
 import com.example.util.PgpUtils
 import com.example.util.RealImapClient
@@ -139,7 +139,7 @@ fun MessageDetailScreen(
                 title = { Text("E-Mail Details", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = IOSBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = MailisBlue)
                     }
                 },
                 actions = {
@@ -154,7 +154,7 @@ fun MessageDetailScreen(
                         },
                         modifier = Modifier.testTag("detail_delete_button")
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = IOSRed)
+                        Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = MailisRed)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -169,11 +169,11 @@ fun MessageDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(color = IOSBlue)
+                    CircularProgressIndicator(color = MailisBlue)
                 } else {
                     Text(
                         text = "Nachricht nicht gefunden oder wurde gelöscht.",
-                        color = IOSSecondaryLabel,
+                        color = MailisSecondaryLabel,
                         fontSize = 14.sp
                     )
                 }
@@ -208,13 +208,13 @@ fun MessageDetailScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(IOSBlue.copy(alpha = 0.18f)),
+                            .background(MailisBlue.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = currentMsg.senderName.take(1).uppercase(),
                             fontWeight = FontWeight.Bold,
-                            color = IOSBlue
+                            color = MailisBlue
                         )
                     }
 
@@ -230,26 +230,26 @@ fun MessageDetailScreen(
                         Text(
                             text = "An: ${currentMsg.recipient}",
                             fontSize = 12.sp,
-                            color = IOSSecondaryLabel
+                            color = MailisSecondaryLabel
                         )
                     }
 
                     if (currentMsg.isEncrypted || currentMsg.pgpStatus == "VALID" || currentMsg.pgpStatus == "ENCRYPTED") {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = IOSGreen.copy(alpha = 0.15f)
+                            color = MailisGreen.copy(alpha = 0.15f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Lock, contentDescription = null, tint = IOSGreen, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = MailisGreen, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = if (currentMsg.isEncrypted) "PGP Verschlüsselt" else "PGP Signiert",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = IOSGreen
+                                    color = MailisGreen
                                 )
                             }
                         }
@@ -260,7 +260,7 @@ fun MessageDetailScreen(
                 if (currentMsg.expiresAt != null) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isExpired) IOSRed.copy(alpha = 0.15f) else IOSOrange.copy(alpha = 0.15f)
+                        color = if (isExpired) MailisRed.copy(alpha = 0.15f) else MailisOrange.copy(alpha = 0.15f)
                     ) {
                         Row(
                             modifier = Modifier
@@ -271,7 +271,7 @@ fun MessageDetailScreen(
                             Icon(
                                 Icons.Default.Timer,
                                 contentDescription = null,
-                                tint = if (isExpired) IOSRed else IOSOrange,
+                                tint = if (isExpired) MailisRed else MailisOrange,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -282,7 +282,7 @@ fun MessageDetailScreen(
                                     "Läuft ab am ${dateFormatter.format(Date(currentMsg.expiresAt))}"
                                 },
                                 fontSize = 12.sp,
-                                color = if (isExpired) IOSRed else IOSOrange,
+                                color = if (isExpired) MailisRed else MailisOrange,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -306,7 +306,7 @@ fun MessageDetailScreen(
                                 Icon(
                                     if (currentMsg.readReceiptConfirmed) Icons.Default.CheckCircle else Icons.Default.MarkEmailRead,
                                     contentDescription = null,
-                                    tint = if (currentMsg.readReceiptConfirmed) IOSGreen else IOSBlue,
+                                    tint = if (currentMsg.readReceiptConfirmed) MailisGreen else MailisBlue,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -329,7 +329,7 @@ fun MessageDetailScreen(
                                         }
                                     }
                                 ) {
-                                    Text("Senden", color = IOSBlue, fontWeight = FontWeight.Bold)
+                                    Text("Senden", color = MailisBlue, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -372,16 +372,16 @@ fun MessageDetailScreen(
                                         .padding(horizontal = 4.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.AttachFile, contentDescription = "Anhang öffnen", tint = IOSBlue, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.AttachFile, contentDescription = "Anhang öffnen", tint = MailisBlue, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(file.name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                        Text("${file.formattedSize()} • ${file.mimeType}", fontSize = 11.sp, color = IOSSecondaryLabel)
+                                        Text("${file.formattedSize()} • ${file.mimeType}", fontSize = 11.sp, color = MailisSecondaryLabel)
                                     }
                                 }
                             }
                             if (attachmentError != null) {
-                                Text(attachmentError!!, fontSize = 12.sp, color = IOSRed)
+                                Text(attachmentError!!, fontSize = 12.sp, color = MailisRed)
                             }
                         }
                     }
@@ -399,7 +399,7 @@ fun MessageDetailScreen(
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.Default.Timer, contentDescription = null, tint = IOSRed, modifier = Modifier.size(36.dp))
+                            Icon(Icons.Default.Timer, contentDescription = null, tint = MailisRed, modifier = Modifier.size(36.dp))
                             Spacer(modifier = Modifier.height(8.dp))
                             Text("Inhalt wegen Verfallsdatum ausgeblendet.", fontWeight = FontWeight.SemiBold)
                         }
@@ -415,13 +415,13 @@ fun MessageDetailScreen(
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.Default.Security, contentDescription = null, tint = IOSOrange, modifier = Modifier.size(36.dp))
+                            Icon(Icons.Default.Security, contentDescription = null, tint = MailisOrange, modifier = Modifier.size(36.dp))
                             Spacer(modifier = Modifier.height(8.dp))
                             Text("Lokaler Leseschutz aktiv", fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(
                                 onClick = { isLocalUnlocked = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = IOSOrange)
+                                colors = ButtonDefaults.buttonColors(containerColor = MailisOrange)
                             ) {
                                 Text("Nachricht anzeigen")
                             }
@@ -447,7 +447,7 @@ fun MessageDetailScreen(
                         if (hasRemoteImages && !allowRemoteImages && !showPlainText) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = IOSBlue.copy(alpha = 0.14f),
+                                color = MailisBlue.copy(alpha = 0.14f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -462,7 +462,7 @@ fun MessageDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.Image, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Image, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
                                         Text(
                                             text = "Externe Bilder aus Datenschutzgründen blockiert",
                                             fontSize = 12.sp,
@@ -473,7 +473,7 @@ fun MessageDetailScreen(
                                         onClick = { allowRemoteImages = true },
                                         modifier = Modifier.testTag("detail_load_images_button")
                                     ) {
-                                        Text("Bilder laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = IOSBlue)
+                                        Text("Bilder laden", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MailisBlue)
                                     }
                                 }
                             }
@@ -486,7 +486,7 @@ fun MessageDetailScreen(
                                 Text(
                                     text = if (showPlainText) "HTML-Ansicht" else "Nur-Text-Ansicht",
                                     fontSize = 12.sp,
-                                    color = IOSBlue
+                                    color = MailisBlue
                                 )
                             }
                         }
@@ -508,7 +508,7 @@ fun MessageDetailScreen(
                         val annotatedBody = remember(plainBody) {
                             MarkdownFormatter.parseToAnnotatedString(
                                 markdown = plainBody,
-                                linkColor = IOSBlue,
+                                linkColor = MailisBlue,
                                 codeBg = Color.Gray.copy(alpha = 0.2f)
                             )
                         }
@@ -534,7 +534,7 @@ fun MessageDetailScreen(
                             onClick = { isDecrypted = true },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = IOSGreen)
+                            colors = ButtonDefaults.buttonColors(containerColor = MailisGreen)
                         ) {
                             Icon(Icons.Default.VpnKey, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
@@ -554,7 +554,7 @@ fun MessageDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Translate, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Translate, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Übersetzer (LibreTranslate / Open Source)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
@@ -586,13 +586,13 @@ fun MessageDetailScreen(
                                 modifier = Modifier.testTag("detail_translate_button")
                             ) {
                                 if (isTranslating) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = IOSBlue)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MailisBlue)
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
                                 Text("In gewählte Sprache übersetzen")
                             }
                             if (translationError != null) {
-                                Text(translationError!!, fontSize = 12.sp, color = IOSRed)
+                                Text(translationError!!, fontSize = 12.sp, color = MailisRed)
                             }
                             if (translatedText != null) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -617,7 +617,7 @@ fun MessageDetailScreen(
                         .fillMaxWidth()
                         .testTag("detail_reply_button"),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IOSBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = MailisBlue)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))

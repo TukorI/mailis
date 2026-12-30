@@ -12,7 +12,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 
 /**
- * Lightweight Markdown formatting & rendering utilities for Mailis's Cupertino editor.
+ * Lightweight Markdown formatting & rendering utilities for Mailis's Markdown editor.
  */
 object MarkdownFormatter {
 

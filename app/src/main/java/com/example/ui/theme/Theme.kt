@@ -15,36 +15,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val CupertinoDarkColorScheme = darkColorScheme(
-    primary = IOSBlue,
+private val MailisDarkColorScheme = darkColorScheme(
+    primary = MailisBlue,
     onPrimary = Color.White,
-    secondary = IOSGreen,
+    secondary = MailisGreen,
     onSecondary = Color.White,
-    tertiary = IOSOrange,
-    background = IOSBackgroundDark,
+    tertiary = MailisOrange,
+    background = MailisBackgroundDark,
     onBackground = Color.White,
-    surface = IOSSurfaceDark,
+    surface = MailisSurfaceDark,
     onSurface = Color.White,
     surfaceVariant = Color(0xFF2C2C2E),
     onSurfaceVariant = Color(0xFFAEAEB2),
     outline = Color(0xFF3A3A3C),
-    error = IOSRed
+    error = MailisRed
 )
 
-private val CupertinoLightColorScheme = lightColorScheme(
-    primary = IOSBlue,
+private val MailisLightColorScheme = lightColorScheme(
+    primary = MailisBlue,
     onPrimary = Color.White,
-    secondary = IOSGreen,
+    secondary = MailisGreen,
     onSecondary = Color.White,
-    tertiary = IOSOrange,
-    background = IOSBackgroundLight,
+    tertiary = MailisOrange,
+    background = MailisBackgroundLight,
     onBackground = Color(0xFF000000),
-    surface = IOSSurfaceLight,
+    surface = MailisSurfaceLight,
     onSurface = Color(0xFF000000),
     surfaceVariant = Color(0xFFE5E5EA),
     onSurfaceVariant = Color(0xFF636366),
     outline = Color(0xFFD1D1D6),
-    error = IOSRed
+    error = MailisRed
 )
 
 @Composable
@@ -88,6 +88,6 @@ fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) CupertinoDarkColorScheme else CupertinoLightColorScheme
+    val colorScheme = if (darkTheme) MailisDarkColorScheme else MailisLightColorScheme
     MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
 }

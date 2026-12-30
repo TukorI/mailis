@@ -80,11 +80,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AccountEntity
 import com.example.data.AttachmentItem
 import com.example.ui.EmailViewModel
-import com.example.ui.theme.IOSBlue
-import com.example.ui.theme.IOSGreen
-import com.example.ui.theme.IOSOrange
-import com.example.ui.theme.IOSRed
-import com.example.ui.theme.IOSSecondaryLabel
+import com.example.ui.theme.MailisBlue
+import com.example.ui.theme.MailisGreen
+import com.example.ui.theme.MailisOrange
+import com.example.ui.theme.MailisRed
+import com.example.ui.theme.MailisSecondaryLabel
 import com.example.ui.theme.MailisSwitch
 import com.example.util.MarkdownFormatter
 import kotlinx.coroutines.launch
@@ -170,7 +170,7 @@ fun ComposeScreen(
                 title = { Text("Neue E-Mail", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("compose_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Abbrechen", tint = IOSBlue)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Abbrechen", tint = MailisBlue)
                     }
                 },
                 actions = {
@@ -199,7 +199,7 @@ fun ComposeScreen(
                         enabled = !isSending,
                         modifier = Modifier.testTag("compose_draft_button")
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = "Als Entwurf speichern", tint = IOSBlue)
+                        Icon(Icons.Default.Save, contentDescription = "Als Entwurf speichern", tint = MailisBlue)
                     }
                     IconButton(
                         onClick = {
@@ -237,9 +237,9 @@ fun ComposeScreen(
                         modifier = Modifier.testTag("compose_send_button")
                     ) {
                         if (isSending) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = IOSBlue)
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MailisBlue)
                         } else {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Senden", tint = if (recipient.isNotBlank()) IOSBlue else IOSSecondaryLabel)
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Senden", tint = if (recipient.isNotBlank()) MailisBlue else MailisSecondaryLabel)
                         }
                     }
                 },
@@ -259,12 +259,12 @@ fun ComposeScreen(
             if (sendError != null) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = IOSRed.copy(alpha = 0.12f),
+                    color = MailisRed.copy(alpha = 0.12f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = sendError!!,
-                        color = IOSRed,
+                        color = MailisRed,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(12.dp)
                     )
@@ -424,7 +424,7 @@ fun ComposeScreen(
                 ) {
                     val formatted = MarkdownFormatter.parseToAnnotatedString(
                         markdown = bodyValue.text.ifBlank { "_Keine Vorschau verfügbar_" },
-                        linkColor = IOSBlue,
+                        linkColor = MailisBlue,
                         codeBg = MaterialTheme.colorScheme.surfaceVariant
                     )
                     Text(
@@ -470,12 +470,12 @@ fun ComposeScreen(
                                 text = "Weitere Optionen" + if (encryptPgp || signPgp || requestReadReceipt || expiryDurationMs > 0L) " (aktiv)" else "",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = IOSBlue
+                                color = MailisBlue
                             )
                             Text(
                                 text = if (showMoreOptions) "Ausblenden" else "Anzeigen",
                                 fontSize = 12.sp,
-                                color = IOSSecondaryLabel
+                                color = MailisSecondaryLabel
                             )
                         }
                     }
@@ -492,14 +492,14 @@ fun ComposeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Lock, contentDescription = null, tint = IOSGreen, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Default.Lock, contentDescription = null, tint = MailisGreen, modifier = Modifier.size(20.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("PGP Ende-zu-Ende verschlüsseln", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                     }
                                     MailisSwitch(
                                         checked = encryptPgp,
                                         onCheckedChange = { encryptPgp = it },
-                                        activeTrackColor = IOSGreen
+                                        activeTrackColor = MailisGreen
                                     )
                                 }
 
@@ -509,7 +509,7 @@ fun ComposeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Verified, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Default.Verified, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(20.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Digital signieren (PGP)", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                     }
@@ -528,7 +528,7 @@ fun ComposeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = IOSBlue, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("Lesebestätigung anfordern", fontSize = 14.sp)
                                 }
@@ -539,7 +539,7 @@ fun ComposeScreen(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Timer, contentDescription = null, tint = IOSOrange, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Timer, contentDescription = null, tint = MailisOrange, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Verfallsdatum (nur lokal in Mailis):", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                             }
@@ -581,7 +581,7 @@ fun ComposeScreen(
                             Text(
                                 text = account.signature.replace("\n", " "),
                                 fontSize = 11.sp,
-                                color = IOSSecondaryLabel
+                                color = MailisSecondaryLabel
                             )
                         }
                         TextButton(
@@ -594,7 +594,7 @@ fun ComposeScreen(
                         ) {
                             Text(
                                 text = if (account.signatureEnabled) "Deaktivieren" else "Aktivieren",
-                                color = if (account.signatureEnabled) IOSOrange else IOSBlue,
+                                color = if (account.signatureEnabled) MailisOrange else MailisBlue,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp
                             )
@@ -611,7 +611,7 @@ fun ComposeScreen(
             title = { Text("Vorlage einfügen") },
             text = {
                 if (templates.isEmpty()) {
-                    Text("Keine Vorlagen vorhanden.", color = IOSSecondaryLabel)
+                    Text("Keine Vorlagen vorhanden.", color = MailisSecondaryLabel)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         templates.forEach { tpl ->
@@ -625,7 +625,7 @@ fun ComposeScreen(
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                                     Text(tpl.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text(tpl.content.take(70) + "...", fontSize = 12.sp, color = IOSSecondaryLabel)
+                                    Text(tpl.content.take(70) + "...", fontSize = 12.sp, color = MailisSecondaryLabel)
                                 }
                             }
                         }
