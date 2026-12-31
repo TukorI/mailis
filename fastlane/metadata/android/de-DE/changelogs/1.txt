@@ -1,5 +1,6 @@
 - Erstveröffentlichung (v1.0)
-- Echtes TLS-IMAP & SMTP inkl. Microsoft OAuth2 (PKCE + XOAUTH2) & Server-Synchronisation für Ordner und Status
-- Sichere HTML-Ansicht mit Datenschutz-Bildblockierung
-- Markdown-Editor (HTML + Reintext), bearbeitbare Entwürfe & echte MIME-Anhänge
-- Lokale AES-256-GCM-Verschlüsselung, Kontowechsel, Gemeinsamer Posteingang, Wischgesten, Vorlagen, Dunkelmodus sowie Deutsch & Englisch
+- Echtes TLS-IMAP & SMTP inkl. Microsoft OAuth2 (PKCE + XOAUTH2), Server-Synchronisation & eigener IMAP-Ordnerverwaltung
+- Sichere HTML-Ansicht mit Tracker-Bildblockierung und sicherer Darstellung eingebetteter cid:-Bilder
+- Unterhaltungsansicht (Threads) sowie Volltextsuche mit Operatoren (von:, has:attachment, is:unread, is:starred, folder:)
+- Markdown-Editor, Vorlagen, Signaturen, Abwesenheits-Vorlage, zeitgesteuerter Versand („Später senden“) & Postausgangs-Verwaltung
+- Lokale AES-256-GCM-Verschlüsselung, Biometrie-App-Sperre, Screenshot-Schutz, .eml-Export sowie verschlüsselte Sicherung & Wiederherstellung

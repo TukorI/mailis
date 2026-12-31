@@ -1,5 +1,6 @@
 - Initial open-source release (v1.0)
-- Real TLS IMAP & SMTP support (incl. Microsoft OAuth2 PKCE + XOAUTH2) with folder & flag server sync
-- Sandboxed HTML email viewer with privacy image blocking
-- Markdown composer (HTML + plain text), editable drafts, and real MIME attachments
-- Local AES-256-GCM encryption, multi-account switcher, Unified Inbox, custom swipe gestures, templates & Dark Mode
+- Real TLS IMAP & SMTP support (incl. Microsoft OAuth2 PKCE + XOAUTH2) with custom IMAP folder & flag server sync
+- Sandboxed HTML email viewer with tracker image blocking and safe inline cid: image rendering
+- Conversation thread view and search with structured operators (from:, has:attachment, is:unread, is:starred, folder:)
+- Markdown composer, templates, signatures, out-of-office template, scheduled send (Send later), and outbox queue controls
+- Local Android Keystore AES-256-GCM encryption, biometric app lock, screenshot protection, .eml export, and encrypted settings backup/restore

@@ -41,7 +41,7 @@ private data class PendingOAuthRequest(
  */
 object MicrosoftOAuthManager {
     const val CLIENT_ID = "e1ad6caf-557e-433e-90fa-6768a63975b3"
-    const val REDIRECT_SCHEME = "com.aistudio.openmail.client"
+    const val REDIRECT_SCHEME = "org.mailis.app"
     const val REDIRECT_HOST = "oauth"
     const val REDIRECT_PATH = "/redirect"
     const val REDIRECT_URI = "$REDIRECT_SCHEME://$REDIRECT_HOST$REDIRECT_PATH"

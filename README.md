@@ -27,11 +27,11 @@ Mailis verbindet eine ruhige, schlichte Oberfläche mit striktem lokalem Datensc
 1. **Echtes TLS-IMAP & SMTP:** Direkte TLS- (993/465) und STARTTLS-Verbindungen (587) mit strikter SNI- und Zertifikatsprüfung, Blockierung privater/lokaler IP-Adressen sowie vollständiger Ordnersynchronisation (`\Seen`, `\Flagged`, `UID MOVE`/`COPY`+`EXPUNGE`).
 2. **Microsoft / Outlook OAuth2 (PKCE):** Rein quelloffene Anmeldung nach OAuth 2.0 Authorization Code + PKCE (`S256`) über den Systembrowser sowie `XOAUTH2` für IMAP und SMTP.
 3. **Anbieter-Vorlagen:** Schnelle Einrichtung für Outlook (OAuth2), GMX, Gmail & iCloud (per App-Passwort), mailbox.org, Posteo sowie beliebige eigene IMAP/SMTP-Server (inklusive editierbarer Ports).
-4. **Abgeschottete HTML-Ansicht:** Stellt HTML-E-Mails in einer WebView ohne JavaScript mit strenger Content Security Policy (CSP) dar; externe Bilder werden zum Schutz vor Tracking standardmäßig blockiert (Freigabe per Tipp auf *„Bilder laden“*).
-5. **Lokale Keystore-Verschlüsselung:** Verschlüsselt zwischengespeicherte Nachrichtentexte, Anmeldesitzungen und Passwörter lokal über den Android Keystore (`AES-256-GCM`). Cloud-Sicherung und Geräteübertragung sind deaktiviert (`allowBackup="false"`).
-6. **Mehrere Konten & Gemeinsamer Posteingang:** Schneller Kontowechsel über die Profilansicht, übersichtliche Postfach-Seitenleiste und anpassbare Wischgesten nach links und rechts.
-7. **Markdown-Editor, Anhänge & Entwürfe:** Formatierungsleiste mit Live-Vorschau, kombinierter HTML- und Reintext-Versand (`multipart/alternative`), echte MIME-Base64-Anhänge über den Android-Dokument- und Foto-Auswahldialog ohne Speicherberechtigungen, bearbeitbare Entwürfe, wiederverwendbare Vorlagen und umschaltbare Signatur.
-8. **Optionale eigene Übersetzung:** Standardmäßig ausgeblendet; in den Einstellungen lässt sich optional ein selbst gehosteter HTTPS-LibreTranslate-Server ohne kostenpflichtigen API-Schlüssel hinterlegen.
+4. **Abgeschottete HTML-Ansicht & Inline-Bilder:** Stellt HTML-E-Mails in einer WebView ohne JavaScript mit strenger Content Security Policy (CSP) dar; externe Tracker-Bilder werden standardmäßig blockiert (*„Einmal laden“* / *„Immer vertrauen“*), eingebettete `cid:`-Bilder sicher lokal aufgelöst.
+5. **Lokale Keystore-Verschlüsselung & Sicherheit:** Verschlüsselt zwischengespeicherte Nachrichtentexte, Anmeldesitzungen und Passwörter lokal über den Android Keystore (`AES-256-GCM`), bietet Biometrie-/PIN-App-Sperre, Screenshot-Schutz, `.eml`-Export sowie passwortverschlüsselte Einstellungs-Backups (`PBKDF2` + `AES-GCM`). Cloud-Sicherung ist deaktiviert (`allowBackup="false"`).
+6. **Unterhaltungen, Suche & eigene IMAP-Ordner:** Aufklappbare Thread-Ansicht, Volltextsuche mit Operatoren (`von:`, `to:`, `folder:`, `has:attachment`, `is:unread`, `is:starred`, `after:`, `before:`), Verwaltung eigener IMAP-Ordner auf dem Server, Gemeinsamer Posteingang und anpassbare Wischgesten.
+7. **Markdown-Editor, Später senden & Postausgang:** Formatierungsleiste mit Live-Vorschau (`multipart/alternative`), zeitgesteuerter Versand, Postausgangs-Warteschlange (Sofort senden, Bearbeiten, Abbrechen), Senden-Rückgängig, MIME-Anhänge ohne Speicherberechtigungen, Vorlagen, Signaturen & Abwesenheits-Vorlage.
+8. **Optionale Hintergrund-Sync & Übersetzung:** Hintergrund-Abruf per WorkManager (ohne Google Push) und optionaler selbst gehosteter HTTPS-LibreTranslate-Server (standardmäßig ausgeblendet).
 
 ---
 
@@ -41,9 +41,9 @@ Alle eingebundenen Bibliotheken in `app/build.gradle.kts` sind quelloffen (Apach
 
 - **Sprache & Build:** Kotlin, Android Gradle Plugin, KSP
 - **Oberfläche:** Jetpack Compose, Material Design 3, Navigation Compose
-- **Lokale Speicherung:** Room-Datenbank & DataStore-Einstellungen
+- **Lokale Speicherung & Hintergrund:** Room-Datenbank, DataStore-Einstellungen, WorkManager & Biometric
 - **Netzwerk & Asynchronität:** Kotlin Coroutines, OkHttp, Java `SSLSocket`
-- **Lokale Verschlüsselung:** Android Keystore `AES-256-GCM` (`CryptoStorage.kt`, `CredentialStore.kt`)
+- **Verschlüsselung:** Android Keystore `AES-256-GCM` (`CryptoStorage.kt`, `CredentialStore.kt`) & `PBKDF2WithHmacSHA256` + `AES-GCM` (`SettingsBackupManager.kt`)
 
 Hinweise zur Einreichung bei F-Droid und IzzyOnDroid findest du in [FDROID_PREPARATION.md](FDROID_PREPARATION.md).
 

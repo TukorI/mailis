@@ -1,12 +1,13 @@
-Mailis is a 100% open-source, privacy-focused email client for Android with a clean, minimalist interface — built completely without Firebase, Google Play Services, ads, or trackers.
+Mailis is a 100% open-source, privacy-focused email client for Android with a clean, minimalist interface — built without Firebase, Google Play Services, ads, or trackers.
 
 Features:
-- Real TLS IMAP & SMTP support (STARTTLS and implicit TLS) with strict SNI & certificate hostname verification and server sync for read state, stars, archive, and trash
+- Real TLS IMAP & SMTP support (STARTTLS and implicit TLS) with strict SNI & certificate hostname verification, plus server sync for flags, folders, archive, and trash
 - Microsoft / Outlook OAuth2 (PKCE) sign-in via system browser + XOAUTH2 for IMAP & SMTP
-- Provider presets for Outlook, GMX, Gmail & iCloud (via app password), mailbox.org, Posteo, and custom IMAP/SMTP servers
-- Sandboxed HTML email viewer (JavaScript disabled, strict CSP, external images blocked by default with one-tap "Load images")
-- Local Android Keystore AES-256-GCM encryption for cached messages and credentials
-- Multi-account management, Unified Inbox, folder sidebar, and customizable left/right swipe gestures
-- Compose editor with Markdown toolbar & preview (multipart/alternative HTML + plain text), editable drafts, reusable templates, toggleable signature, and real MIME attachments via zero-permission SAF & Photo Picker
-- Optional self-hosted HTTPS LibreTranslate integration (disabled by default)
-- Light & Dark Mode with high-contrast Material 3 controls
+- Provider presets for Outlook, GMX, Gmail & iCloud (app password), mailbox.org, Posteo, and custom IMAP/SMTP servers
+- Sandboxed HTML email viewer (JavaScript disabled, strict CSP, external tracker images blocked by default with one-tap "Load once" or "Always trust", plus safe inline cid: image rendering)
+- Conversation thread view with collapsible message cards and full-text search with structured operators (from:, to:, folder:, has:attachment, is:unread, is:starred, after:, before:)
+- Custom IMAP folder management (create folders on server, list custom folders, move messages)
+- Markdown compose editor with live preview, scheduled send (Send later presets & custom date/time), outbox queue management (send now, edit, cancel), undo send, templates, signatures & out-of-office template
+- Local Android Keystore AES-256-GCM encryption for cached messages and credentials, biometric app lock, screenshot protection, .eml export, and passphrase-encrypted AES-GCM settings/account backups
+- Optional background IMAP sync via WorkManager (without Google Push) and optional self-hosted HTTPS LibreTranslate integration
+- Light & Dark Mode with high-contrast Material 3 controls (German & English)

@@ -1,6 +1,6 @@
 {
   "name": "Mailis",
-  "description": "100% Open Source, privacy-focused minimalist email client with IMAP, SMTP & OAuth2",
+  "description": "Minimalist open-source email client with IMAP, SMTP, OAuth2, and privacy focus.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

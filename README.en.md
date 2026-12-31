@@ -27,11 +27,11 @@ Mailis combines a clean, minimalist interface with strict local-first privacy on
 1. **Real TLS IMAP & SMTP Engine:** Direct TLS (993/465) and STARTTLS (587) connections with strict SNI, TLS certificate hostname verification, private/loopback IP blocking, and full IMAP folder/flag synchronization (`\Seen`, `\Flagged`, `UID MOVE`/`COPY`+`EXPUNGE`).
 2. **Microsoft / Outlook OAuth2 (PKCE):** Pure-FLOSS OAuth 2.0 Authorization Code + PKCE (`S256`) login via system browser and `XOAUTH2` for both IMAP and SMTP.
 3. **Provider Presets:** Quick setup for Outlook (OAuth2), GMX, Gmail & iCloud (via app password), mailbox.org, Posteo, and custom IMAP/SMTP servers (editable IMAP/SMTP ports).
-4. **Sandboxed HTML Mail Viewer:** Renders HTML emails inside a JavaScript-disabled WebView with strict Content Security Policy (CSP) and default blocking of external tracking images (one-tap *"Load images"*).
-5. **Local Keystore Encryption:** Encrypts cached message bodies, OAuth sessions, and passwords locally using Android Keystore (`AES-256-GCM`). Cloud backup & device transfer are disabled (`allowBackup="false"`).
-6. **Multi-Account & Unified Inbox:** Fast profile/account switcher, clean folder sidebar, and customizable left/right swipe gestures.
-7. **Markdown Composer, Attachments & Drafts:** Formatting toolbar with live preview, `multipart/alternative` HTML + plain-text sending, real MIME Base64 file/photo attachments via Storage Access Framework (`OpenMultipleDocuments`) & Android Photo Picker (`PickMultipleVisualMedia`), editable drafts, reusable templates, and toggleable signature.
-8. **Optional Self-Hosted Translation:** Hidden by default; optionally connect your own HTTPS LibreTranslate server in Settings without needing a paid API key.
+4. **Sandboxed HTML Viewer & Inline Images:** Renders HTML emails inside a JavaScript-disabled WebView with strict CSP and default tracker-image blocking (*"Load once"* / *"Always trust"*), plus safe local rendering of `cid:` inline images.
+5. **Local Keystore Encryption & Privacy:** Encrypts cached bodies, OAuth tokens, and passwords via Android Keystore (`AES-256-GCM`), with biometric/PIN app lock, screenshot protection, `.eml` export, and passphrase-encrypted `AES-GCM` settings backups (`allowBackup="false"`).
+6. **Conversation Threads, Search & Custom Folders:** Collapsible thread view, structured search operators (`from:`, `to:`, `folder:`, `has:attachment`, `is:unread`, `is:starred`, `after:`, `before:`), server-side custom IMAP folders, Unified Inbox, and customizable swipe gestures.
+7. **Markdown Composer, Send Later & Outbox:** Formatting toolbar with live preview (`multipart/alternative`), scheduled send presets/custom time, outbox queue controls (send now, edit, cancel), undo send, zero-permission SAF & Photo Picker attachments, templates, signatures & out-of-office template.
+8. **Optional Background Sync & Translation:** Periodic sync via WorkManager (without Google Push) and optional self-hosted HTTPS LibreTranslate server (hidden by default).
 
 ---
 
@@ -41,9 +41,9 @@ All active dependencies in `app/build.gradle.kts` are open source (Apache 2.0 / 
 
 - **Language & Build:** Kotlin, Android Gradle Plugin, KSP
 - **UI Framework:** Jetpack Compose, Material Design 3, Navigation Compose
-- **Local Storage:** Room Database & DataStore Preferences
+- **Local Storage & Background:** Room Database, DataStore Preferences, WorkManager & Biometric
 - **Async & Networking:** Kotlin Coroutines, OkHttp, Java `SSLSocket`
-- **Local Storage Crypto:** Android Keystore `AES-256-GCM` (`CryptoStorage.kt`, `CredentialStore.kt`)
+- **Encryption:** Android Keystore `AES-256-GCM` (`CryptoStorage.kt`, `CredentialStore.kt`) & `PBKDF2WithHmacSHA256` + `AES-GCM` (`SettingsBackupManager.kt`)
 
 See [FDROID_PREPARATION.md](FDROID_PREPARATION.md) for the complete F-Droid & IzzyOnDroid submission guide.
 

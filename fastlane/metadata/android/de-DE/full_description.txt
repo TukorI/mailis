@@ -1,12 +1,13 @@
 Mailis ist eine zu 100 % quelloffene, datenschutzfreundliche E-Mail-App für Android mit aufgeräumtem, schlichtem Design — komplett ohne Firebase, ohne Google Play Services, ohne Werbung und ohne Tracking.
 
 Funktionen:
-- Echtes TLS-IMAP & SMTP (STARTTLS & implizites TLS) mit strikter SNI- und Zertifikatsprüfung sowie Server-Synchronisation für Gelesen-Status, Favoriten, Archiv & Papierkorb
+- Echtes TLS-IMAP & SMTP (STARTTLS & implizites TLS) mit strikter SNI- und Zertifikatsprüfung sowie Server-Synchronisation für Status, Ordner, Archiv & Papierkorb
 - Microsoft / Outlook OAuth2-Anmeldung (PKCE) über den Systembrowser inkl. XOAUTH2 für IMAP & SMTP
 - Anbieter-Vorlagen für Outlook, GMX, Gmail & iCloud (per App-Passwort), mailbox.org, Posteo sowie beliebige eigene IMAP/SMTP-Server
-- Abgeschottete HTML-Ansicht (JavaScript deaktiviert, strikte CSP, externe Bilder standardmäßig blockiert mit Freigabe per Tipp)
-- Lokale AES-256-GCM-Verschlüsselung im Android Keystore für zwischengespeicherte Nachrichten und Zugangsdaten
-- Mehrere Konten, Gemeinsamer Posteingang, Postfach-Seitenleiste und frei konfigurierbare Wischgesten
-- Markdown-Editor mit Live-Vorschau (Versand als multipart/alternative HTML + Reintext), bearbeitbare Entwürfe, E-Mail-Vorlagen, ein-/ausschaltbare Signatur und echte MIME-Anhänge ohne Speicherberechtigungen
-- Optionaler selbst gehosteter HTTPS-LibreTranslate-Server (standardmäßig ausgeblendet)
-- Helles & dunkles Design (Dunkelmodus) sowie vollständige deutsche und englische Sprachunterstützung
+- Abgeschottete HTML-Ansicht (JavaScript deaktiviert, strikte CSP, externe Tracker-Bilder standardmäßig blockiert mit „Einmal laden“ / „Immer vertrauen“ sowie sicherer Darstellung eingebetteter cid:-Bilder)
+- Unterhaltungsansicht (Threads) mit aufklappbaren Nachrichten sowie Volltextsuche mit Operatoren (von:, to:, folder:, has:attachment, is:unread, is:starred, after:, before:)
+- Verwaltung eigener IMAP-Ordner (auf dem Server anlegen, auflisten, Nachrichten verschieben)
+- Markdown-Editor mit Live-Vorschau, zeitgesteuertem Versand („Später senden“), Postausgangs-Steuerung (Sofort senden, Bearbeiten, Abbrechen), Senden-Rückgängig, Vorlagen, Signaturen & Abwesenheits-Vorlage
+- Lokale AES-256-GCM-Verschlüsselung im Android Keystore, Biometrie-/PIN-App-Sperre, Screenshot-Schutz, .eml-Export und passwortverschlüsselte Sicherung & Wiederherstellung (AES-GCM)
+- Optionaler Hintergrund-Abruf per WorkManager (ohne Google Push) und optionaler selbst gehosteter HTTPS-LibreTranslate-Server
+- Helles & dunkles Design (Material 3) sowie vollständige deutsche und englische Sprachunterstützung

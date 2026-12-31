@@ -20,8 +20,8 @@ object MailNotificationHelper {
     const val EXTRA_OPEN_MESSAGE_ID = "mailis_open_message_id"
     const val EXTRA_ACTION_MESSAGE_ID = "mailis_action_message_id"
     const val EXTRA_NOTIFICATION_ID = "mailis_notification_id"
-    const val ACTION_MARK_READ = "com.aistudio.openmail.client.ACTION_MARK_READ"
-    const val ACTION_DELETE = "com.aistudio.openmail.client.ACTION_DELETE"
+    const val ACTION_MARK_READ = "org.mailis.app.ACTION_MARK_READ"
+    const val ACTION_DELETE = "org.mailis.app.ACTION_DELETE"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

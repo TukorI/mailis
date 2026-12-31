@@ -1,1 +1,1 @@
-Privacy-focused minimalist open-source email client with IMAP, SMTP & OAuth2
+Minimalist open-source email client with IMAP, SMTP, OAuth2, and privacy focus

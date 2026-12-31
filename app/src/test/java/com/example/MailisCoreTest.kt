@@ -165,8 +165,8 @@ class MailisCoreTest {
 
     @Test
     fun `microsoft oauth redirect uri matches applicationId`() {
-        assertEquals("com.aistudio.openmail.client://oauth/redirect", MicrosoftOAuthManager.REDIRECT_URI)
-        val valid = android.net.Uri.parse("com.aistudio.openmail.client://oauth/redirect?code=abc&state=xyz")
+        assertEquals("org.mailis.app://oauth/redirect", MicrosoftOAuthManager.REDIRECT_URI)
+        val valid = android.net.Uri.parse("org.mailis.app://oauth/redirect?code=abc&state=xyz")
         val legacy = android.net.Uri.parse("com.openmail.client://oauth/redirect?code=abc&state=xyz")
         assertTrue(MicrosoftOAuthManager.isOAuthRedirect(valid))
         assertFalse(MicrosoftOAuthManager.isOAuthRedirect(legacy))
@@ -201,7 +201,7 @@ class MailisCoreTest {
         assertTrue(com.example.ui.screens.shouldAllowWebViewResource("about:blank", allowRemoteImages = false))
         assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://example.org/logo.png", allowRemoteImages = false))
         assertFalse(com.example.ui.screens.shouldAllowWebViewResource("http://example.org/logo.png", allowRemoteImages = true))
-        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("file:///data/data/com.aistudio.openmail.client/shared_prefs/mailis_credentials.xml", allowRemoteImages = true))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("file:///data/data/org.mailis.app/shared_prefs/mailis_credentials.xml", allowRemoteImages = true))
         assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://192.168.1.1/admin.png", allowRemoteImages = true))
         assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://127.0.0.1/pixel.png", allowRemoteImages = true))
         assertFalse(com.example.ui.screens.shouldAllowWebViewResource("https://localhost/pixel.png", allowRemoteImages = true))

@@ -44,7 +44,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="com.aistudio.openmail.client"
+                    android:scheme="org.mailis.app"
                     android:host="oauth"
                     android:path="/redirect" />
             </intent-filter>

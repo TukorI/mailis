@@ -16,7 +16,11 @@
 local.properties
 .env
 debug.keystore
+debug.keystore.base64
 *.jks
+*.apk
+*.aab
+.aistudio/
 .android-preview/
 .build-outputs/
 public/assets/aistudio/
