@@ -27,6 +27,7 @@ data class FetchedEmail(
     val senderName: String,
     val senderEmail: String,
     val recipient: String,
+    val cc: String = "",
     val subject: String,
     val body: String,
     val timestamp: Long,
@@ -35,7 +36,10 @@ data class FetchedEmail(
     val hasAttachments: Boolean,
     val attachments: List<AttachmentItem> = emptyList(),
     val requestReadReceipt: Boolean = false,
-    val bodyHtml: String? = null
+    val bodyHtml: String? = null,
+    val messageIdHeader: String? = null,
+    val inReplyTo: String? = null,
+    val referencesHeader: String? = null
 )
 
 data class FolderFetchResult(
@@ -53,15 +57,17 @@ sealed class ImapAuth {
 /**
  * Pure Kotlin / Java SSLSocket IMAP4rev1 TLS client (100% FLOSS, zero third-party deps).
  * Enforces public-IP DNS filtering, SNI, strict TLS hostname verification, bounded reads,
- * lossless MIME charset decoding, and proper IMAP string quoting to prevent command injection.
+ * RFC 3501 Modified UTF-7 folder matching, BODYSTRUCTURE attachment metadata, on-demand
+ * attachment downloads, IMAP APPEND, and proper IMAP string quoting.
  */
 object RealImapClient {
     private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val SO_TIMEOUT_MS = 20_000
+    private const val SO_TIMEOUT_MS = 25_000
     const val DEFAULT_FETCH_LIMIT = 25
-    private const val MAX_LINE_BYTES = 16_384
+    private const val MAX_LINE_BYTES = 65_536
     private const val MAX_LITERAL_BYTES = 320 * 1024
     private const val MAX_DRAIN_LITERAL_BYTES = 2 * 1024 * 1024
+    private const val MAX_ATTACHMENT_DOWNLOAD_BYTES = 16 * 1024 * 1024
     private const val MAX_RESPONSE_LINES = 500
     private const val MAX_TEXT_FETCH_BYTES = 256 * 1024
 
@@ -74,7 +80,9 @@ object RealImapClient {
         "EEE, d MMM yyyy HH:mm:ss Z",
         "d MMM yyyy HH:mm:ss Z",
         "EEE, dd MMM yyyy HH:mm:ss z",
-        "EEE, d MMM yyyy HH:mm Z"
+        "EEE, d MMM yyyy HH:mm Z",
+        "dd-MMM-yyyy HH:mm:ss Z",
+        "d-MMM-yyyy HH:mm:ss Z"
     )
 
     suspend fun verifyLogin(
@@ -132,7 +140,7 @@ object RealImapClient {
 
                 val startSeq = maxOf(1, exists - safeLimit + 1)
                 val tag = session.nextTag()
-                session.send("$tag FETCH $startSeq:$exists (UID FLAGS BODY.PEEK[]<0.$MAX_TEXT_FETCH_BYTES>)")
+                session.send("$tag FETCH $startSeq:$exists (UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[]<0.$MAX_TEXT_FETCH_BYTES>)")
                 val fetched = parseFetchResponses(session, tag, logicalFolder, email)
                     .sortedByDescending { it.timestamp }
                 FolderFetchResult(
@@ -161,8 +169,129 @@ object RealImapClient {
                 val exists = selectMailbox(session, remoteMailbox) ?: 0
                 if (exists <= 0) return@withAuthenticatedSession null
                 val tag = session.nextTag()
-                session.send("$tag UID FETCH $uid (UID FLAGS BODY.PEEK[]<0.$MAX_TEXT_FETCH_BYTES>)")
+                session.send("$tag UID FETCH $uid (UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[]<0.$MAX_TEXT_FETCH_BYTES>)")
                 parseFetchResponses(session, tag, logicalFolder, email).firstOrNull()
+            }
+        }
+    }
+
+    /**
+     * Downloads a single MIME attachment part on demand via `UID FETCH <uid> BODY.PEEK[<partId>]`
+     * and decodes its Content-Transfer-Encoding (BASE64 / QUOTED-PRINTABLE / raw).
+     */
+    suspend fun fetchAttachmentBytes(
+        rawHost: String,
+        port: Int = 993,
+        email: String,
+        auth: ImapAuth,
+        logicalFolder: String,
+        uid: Long,
+        partId: String,
+        encoding: String
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(uid > 0L) { tr("Ungültige Server-UID.", "Invalid server UID.") }
+            val safePartId = partId.trim()
+            require(Regex("^\\d+(?:\\.\\d+)*$").matches(safePartId)) {
+                tr("Ungültige Anhangs-Teilekennung.", "Invalid attachment part identifier.")
+            }
+            withAuthenticatedSession(rawHost, port, email, auth) { session, _ ->
+                val remoteMailbox = resolveRemoteMailbox(session, logicalFolder)
+                    ?: throw IllegalStateException(
+                        tr("Ordner $logicalFolder auf dem IMAP-Server nicht gefunden.", "Folder $logicalFolder not found on IMAP server.")
+                    )
+                if (!selectMailboxOk(session, remoteMailbox)) {
+                    throw IllegalStateException(
+                        tr("Ordner $remoteMailbox konnte nicht geöffnet werden.", "Could not open folder $remoteMailbox.")
+                    )
+                }
+                val tag = session.nextTag()
+                session.send("$tag UID FETCH $uid (BODY.PEEK[$safePartId])")
+                var rawLiteral: ByteArray? = null
+                var lines = 0
+                while (lines < MAX_RESPONSE_LINES) {
+                    val line = session.readLine() ?: break
+                    lines++
+                    if (line.startsWith("$tag ")) break
+                    val literalMatch = Regex("\\{(\\d+)\\}$").find(line)
+                    if (literalMatch != null) {
+                        val size = literalMatch.groupValues[1].toIntOrNull() ?: 0
+                        rawLiteral = session.readLiteralBytes(size, maxAllowed = MAX_ATTACHMENT_DOWNLOAD_BYTES)
+                    }
+                }
+                val payload = rawLiteral ?: throw IllegalStateException(
+                    tr("Anhang konnte vom Server nicht geladen werden.", "Attachment could not be fetched from server.")
+                )
+                when {
+                    encoding.contains("base64", ignoreCase = true) -> {
+                        val b64Text = String(payload, Charsets.ISO_8859_1).replace(Regex("\\s+"), "")
+                        Base64.decode(b64Text, Base64.DEFAULT)
+                    }
+                    encoding.contains("quoted-printable", ignoreCase = true) -> {
+                        decodeQuotedPrintableBytes(String(payload, Charsets.ISO_8859_1))
+                    }
+                    else -> payload
+                }
+            }
+        }
+    }
+
+    /**
+     * Appends a raw RFC 5322 message (e.g. sent email or draft) to a logical IMAP folder via IMAP APPEND.
+     * Returns the assigned server UID if the server responds with UIDPLUS `[APPENDUID uidvalidity uid]`.
+     */
+    suspend fun appendMessage(
+        rawHost: String,
+        port: Int = 993,
+        email: String,
+        auth: ImapAuth,
+        logicalFolder: String,
+        rfc5322: String,
+        flags: List<String> = listOf("\\Seen")
+    ): Result<Long?> = withContext(Dispatchers.IO) {
+        runCatching {
+            withAuthenticatedSession(rawHost, port, email, auth) { session, _ ->
+                val remoteMailbox = resolveRemoteMailbox(session, logicalFolder)
+                    ?: return@withAuthenticatedSession null
+                val bytes = rfc5322.toByteArray(Charsets.UTF_8)
+                val flagClause = if (flags.isNotEmpty()) "(${flags.joinToString(" ")}) " else ""
+                val tag = session.nextTag()
+                session.send("$tag APPEND ${quoteImap(remoteMailbox)} $flagClause{${bytes.size}}")
+
+                var ready = false
+                var lines = 0
+                while (lines < 32) {
+                    val line = session.readLine() ?: break
+                    lines++
+                    if (line.startsWith("+")) {
+                        ready = true
+                        break
+                    }
+                    if (line.startsWith("$tag ")) {
+                        throw IllegalStateException(
+                            tr("IMAP APPEND abgelehnt: $line", "IMAP APPEND rejected: $line")
+                        )
+                    }
+                }
+                if (!ready) {
+                    throw IllegalStateException(
+                        tr("IMAP-Server hat APPEND nicht bestätigt.", "IMAP server did not acknowledge APPEND.")
+                    )
+                }
+
+                session.sendRawBytes(bytes)
+                session.send("")
+                val (ok, responseLine) = readUntilTaggedOk(session, tag)
+                if (!ok) {
+                    throw IllegalStateException(
+                        tr("IMAP APPEND fehlgeschlagen: $responseLine", "IMAP APPEND failed: $responseLine")
+                    )
+                }
+                Regex("\\[APPENDUID\\s+\\d+\\s+(\\d+)\\]", RegexOption.IGNORE_CASE)
+                    .find(responseLine)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toLongOrNull()
             }
         }
     }
@@ -202,6 +331,10 @@ object RealImapClient {
         }
     }
 
+    /**
+     * Moves or permanently deletes a message by UID on IMAP.
+     * Returns the new destination UID if the server responds with `[COPYUID ...]`, else null.
+     */
     suspend fun moveOrDeleteMessage(
         rawHost: String,
         port: Int = 993,
@@ -210,7 +343,7 @@ object RealImapClient {
         sourceLogicalFolder: String,
         uid: Long,
         targetLogicalFolder: String?
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Long?> = withContext(Dispatchers.IO) {
         runCatching {
             require(uid > 0L) { tr("Ungültige Server-UID.", "Invalid server UID.") }
             withAuthenticatedSession(rawHost, port, email, auth) { session, _ ->
@@ -227,22 +360,101 @@ object RealImapClient {
                 if (targetLogicalFolder == null) {
                     executeTaggedCommand(session, "UID STORE $uid +FLAGS.SILENT (\\Deleted)", tr("Löschen markieren fehlgeschlagen", "Marking as deleted failed"))
                     executeTaggedCommand(session, "EXPUNGE", tr("Endgültiges Löschen fehlgeschlagen", "Permanent deletion failed"))
+                    null
                 } else {
                     val targetMailbox = resolveRemoteMailbox(session, targetLogicalFolder)
                         ?: throw IllegalStateException(
                             tr("Zielordner $targetLogicalFolder auf dem IMAP-Server nicht gefunden.", "Target folder $targetLogicalFolder not found on IMAP server.")
                         )
-                    if (targetMailbox.equals(sourceMailbox, ignoreCase = true)) return@withAuthenticatedSession
+                    if (targetMailbox.equals(sourceMailbox, ignoreCase = true)) return@withAuthenticatedSession uid
 
                     val moveTag = session.nextTag()
                     session.send("$moveTag UID MOVE $uid ${quoteImap(targetMailbox)}")
-                    val movedOk = readUntilTaggedOk(session, moveTag).first
-                    if (!movedOk) {
-                        executeTaggedCommand(session, "UID COPY $uid ${quoteImap(targetMailbox)}", tr("Kopieren in $targetMailbox fehlgeschlagen", "Copy to $targetMailbox failed"))
+                    val (movedOk, moveLines) = readUntilTaggedOkAllLines(session, moveTag)
+                    if (movedOk) {
+                        parseCopyUidDestination(moveLines)
+                    } else {
+                        val copyTag = session.nextTag()
+                        session.send("$copyTag UID COPY $uid ${quoteImap(targetMailbox)}")
+                        val (copiedOk, copyLines) = readUntilTaggedOkAllLines(session, copyTag)
+                        if (!copiedOk) {
+                            val err = copyLines.lastOrNull().orEmpty().take(160)
+                            throw IllegalStateException(tr("Kopieren in $targetMailbox fehlgeschlagen: $err", "Copy to $targetMailbox failed: $err"))
+                        }
                         executeTaggedCommand(session, "UID STORE $uid +FLAGS.SILENT (\\Deleted)", tr("Als gelöscht markieren fehlgeschlagen", "Marking as deleted failed"))
                         executeTaggedCommand(session, "EXPUNGE", tr("Entfernen aus $sourceMailbox fehlgeschlagen", "Removing from $sourceMailbox failed"))
+                        parseCopyUidDestination(copyLines)
                     }
                 }
+            }
+        }
+    }
+
+    private fun parseCopyUidDestination(lines: List<String>): Long? {
+        val pattern = Regex("\\[COPYUID\\s+\\d+\\s+[^\\s]+\\s+(\\d+)\\]", RegexOption.IGNORE_CASE)
+        for (line in lines) {
+            val match = pattern.find(line)
+            if (match != null) {
+                return match.groupValues[1].toLongOrNull()
+            }
+        }
+        return null
+    }
+
+    /**
+     * Lists non-standard IMAP mailboxes (excluding INBOX, Sent, Drafts, Archive, Trash, and \Noselect).
+     * Returns wire mailbox names (Modified UTF-7).
+     */
+    suspend fun listCustomMailboxes(
+        rawHost: String,
+        port: Int = 993,
+        email: String,
+        auth: ImapAuth
+    ): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            withAuthenticatedSession(rawHost, port, email, auth) { session, _ ->
+                val mailboxes = listAllMailboxes(session)
+                val reservedFlags = listOf("\\Sent", "\\Drafts", "\\Archive", "\\Trash", "\\Noselect", "\\All", "\\Junk")
+                val reservedNames = listOf(
+                    "inbox", "sent", "gesendet", "sent messages", "sent items", "sent mail",
+                    "drafts", "draft", "entwürfe", "entwuerfe",
+                    "archive", "archiv", "all mail", "alle nachrichten",
+                    "trash", "papierkorb", "gelöscht", "deleted", "deleted items", "deleted messages",
+                    "junk", "spam"
+                )
+                mailboxes.filter { (attrs, wireName) ->
+                    val decoded = ImapProtocolHelpers.decodeModifiedUtf7(wireName)
+                    val leaf = decoded.substringAfterLast('/').substringAfterLast('.').trim().lowercase(Locale.ROOT)
+                    val hasReservedFlag = reservedFlags.any { flag -> attrs.contains(flag, ignoreCase = true) }
+                    val isGmailContainer = wireName.equals("[Gmail]", ignoreCase = true)
+                    !hasReservedFlag && !isGmailContainer && leaf !in reservedNames
+                }.map { it.second }.distinct()
+            }
+        }
+    }
+
+    /**
+     * Creates a new custom IMAP mailbox using RFC 3501 Modified UTF-7 encoding.
+     * Returns the wire mailbox name created on the server.
+     */
+    suspend fun createMailbox(
+        rawHost: String,
+        port: Int = 993,
+        email: String,
+        auth: ImapAuth,
+        displayName: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = OutboxScheduler.sanitizeFolderName(displayName)
+                ?: throw IllegalArgumentException(tr("Ungültiger Ordnername.", "Invalid folder name."))
+            val wireName = ImapProtocolHelpers.encodeModifiedUtf7(clean)
+            withAuthenticatedSession(rawHost, port, email, auth) { session, _ ->
+                executeTaggedCommand(
+                    session,
+                    "CREATE ${quoteImap(wireName)}",
+                    tr("Ordner konnte nicht erstellt werden", "Could not create folder")
+                )
+                wireName
             }
         }
     }
@@ -290,6 +502,7 @@ object RealImapClient {
 
             val session = ImapSession(
                 input = BufferedInputStream(sslSocket.inputStream),
+                rawOutput = sslSocket.outputStream,
                 writer = BufferedWriter(OutputStreamWriter(sslSocket.outputStream, Charsets.UTF_8))
             )
 
@@ -374,9 +587,7 @@ object RealImapClient {
         }
     }
 
-    private fun resolveRemoteMailbox(session: ImapSession, logicalFolder: String): String? {
-        if (logicalFolder.equals("INBOX", ignoreCase = true)) return "INBOX"
-
+    private fun listAllMailboxes(session: ImapSession): List<Pair<String, String>> {
         val tag = session.nextTag()
         session.send("$tag LIST \"\" \"*\"")
         val mailboxes = mutableListOf<Pair<String, String>>()
@@ -392,20 +603,40 @@ object RealImapClient {
                 if (rawName.isNotBlank()) mailboxes.add(attrs to rawName)
             }
         }
+        return mailboxes
+    }
+
+    private fun resolveRemoteMailbox(session: ImapSession, logicalFolder: String): String? {
+        if (logicalFolder.equals("INBOX", ignoreCase = true)) return "INBOX"
+
+        val mailboxes = listAllMailboxes(session)
 
         val (specialFlag, fallbacks) = when (logicalFolder.uppercase(Locale.ROOT)) {
             "SENT" -> "\\Sent" to listOf("Sent", "Gesendet", "Sent Messages", "Sent Items", "Sent Mail", "INBOX.Sent", "[Gmail]/Sent Mail", "[Gmail]/Gesendet")
             "DRAFTS" -> "\\Drafts" to listOf("Drafts", "Draft", "Entwürfe", "Entwuerfe", "INBOX.Drafts", "[Gmail]/Drafts", "[Gmail]/Entwürfe")
             "ARCHIVE" -> "\\Archive" to listOf("Archive", "Archiv", "INBOX.Archive", "[Gmail]/All Mail", "[Gmail]/Alle Nachrichten")
-            "TRASH" -> "\\Trash" to listOf("Trash", "Papierkorb", "Deleted", "Deleted Items", "Deleted Messages", "INBOX.Trash", "[Gmail]/Trash", "[Gmail]/Papierkorb")
-            else -> return null
+            "TRASH" -> "\\Trash" to listOf("Trash", "Papierkorb", "Gelöscht", "Deleted", "Deleted Items", "Deleted Messages", "INBOX.Trash", "[Gmail]/Trash", "[Gmail]/Papierkorb")
+            else -> {
+                val decodedTarget = ImapProtocolHelpers.decodeModifiedUtf7(logicalFolder)
+                return mailboxes.firstOrNull { (_, wireName) ->
+                    wireName.equals(logicalFolder, ignoreCase = true) ||
+                        ImapProtocolHelpers.decodeModifiedUtf7(wireName).equals(decodedTarget, ignoreCase = true)
+                }?.second
+            }
         }
 
         mailboxes.firstOrNull { (attrs, _) -> attrs.contains(specialFlag, ignoreCase = true) }?.let {
             return it.second
         }
-        return mailboxes.firstOrNull { (_, name) ->
-            fallbacks.any { name.equals(it, ignoreCase = true) || name.endsWith("/$it", ignoreCase = true) }
+        return mailboxes.firstOrNull { (_, wireName) ->
+            val decoded = ImapProtocolHelpers.decodeModifiedUtf7(wireName)
+            fallbacks.any { fb ->
+                wireName.equals(fb, ignoreCase = true) ||
+                    wireName.endsWith("/$fb", ignoreCase = true) ||
+                    decoded.equals(fb, ignoreCase = true) ||
+                    decoded.endsWith("/$fb", ignoreCase = true) ||
+                    decoded.endsWith(".$fb", ignoreCase = true)
+            }
         }?.second
     }
 
@@ -468,6 +699,20 @@ object RealImapClient {
         return false to ""
     }
 
+    private fun readUntilTaggedOkAllLines(session: ImapSession, tag: String): Pair<Boolean, List<String>> {
+        val collected = mutableListOf<String>()
+        var lines = 0
+        while (lines < MAX_RESPONSE_LINES) {
+            val line = session.readLine() ?: break
+            lines++
+            collected.add(line)
+            if (line.startsWith("$tag ")) {
+                return line.startsWith("$tag OK", ignoreCase = true) to collected
+            }
+        }
+        return false to collected
+    }
+
     private fun parseFetchResponses(
         session: ImapSession,
         tag: String,
@@ -479,6 +724,8 @@ object RealImapClient {
         var uid = 0L
         var isRead = false
         var isStarred = false
+        var internalDateRaw = ""
+        var structureAttachments = emptyList<AttachmentItem>()
         var headerText = ""
         var bodyRaw = ""
         var rawRfc822 = ""
@@ -502,13 +749,24 @@ object RealImapClient {
                     .ifBlank { tr("(Kein Betreff)", "(No subject)") }
                 val recipient = decodeMimeWords(decodeRawHeaderUtf8(headers["to"].orEmpty()))
                     .ifBlank { accountEmail }
+                val cc = decodeMimeWords(decodeRawHeaderUtf8(headers["cc"].orEmpty()))
                 val contentType = headers["content-type"].orEmpty()
                 val rootCte = headers["content-transfer-encoding"].orEmpty()
-                val timestamp = parseDate(headers["date"].orEmpty())
+                val parsedHeaderDate = parseDateOrNull(headers["date"].orEmpty())
+                val parsedInternalDate = parseDateOrNull(internalDateRaw)
+                val timestamp = parsedHeaderDate ?: parsedInternalDate ?: 0L
                 val requestReadReceipt = !headers["disposition-notification-to"].isNullOrBlank()
+                val messageIdHeader = headers["message-id"]?.trim()?.takeIf { it.isNotBlank() }
+                val inReplyTo = headers["in-reply-to"]?.trim()?.takeIf { it.isNotBlank() }
+                val referencesHeader = headers["references"]?.trim()?.takeIf { it.isNotBlank() }
 
                 val parsedMime = extractEmailBodiesAndAttachments(bodyRaw, contentType, rootCte)
-                val hasAttachments = parsedMime.attachments.isNotEmpty() ||
+                val mergedAttachments = if (structureAttachments.isNotEmpty()) {
+                    structureAttachments
+                } else {
+                    parsedMime.attachments
+                }
+                val hasAttachments = mergedAttachments.isNotEmpty() ||
                     contentType.contains("multipart/mixed", ignoreCase = true) ||
                     bodyRaw.contains("Content-Disposition: attachment", ignoreCase = true)
 
@@ -522,15 +780,19 @@ object RealImapClient {
                         },
                         senderEmail = senderEmail.ifBlank { tr("unbekannt", "unknown") },
                         recipient = recipient,
+                        cc = cc,
                         subject = subject,
                         body = parsedMime.plainBody.ifBlank { tr("(Kein lesbarer Nachrichtentext)", "(No readable message text)") },
                         timestamp = timestamp,
                         isRead = isRead,
                         isStarred = isStarred,
                         hasAttachments = hasAttachments,
-                        attachments = parsedMime.attachments,
+                        attachments = mergedAttachments,
                         requestReadReceipt = requestReadReceipt,
-                        bodyHtml = parsedMime.htmlBody
+                        bodyHtml = parsedMime.htmlBody,
+                        messageIdHeader = messageIdHeader,
+                        inReplyTo = inReplyTo,
+                        referencesHeader = referencesHeader
                     )
                 )
             }
@@ -538,6 +800,8 @@ object RealImapClient {
             uid = 0L
             isRead = false
             isStarred = false
+            internalDateRaw = ""
+            structureAttachments = emptyList()
             headerText = ""
             bodyRaw = ""
             rawRfc822 = ""
@@ -571,12 +835,23 @@ object RealImapClient {
                 isRead = flags.contains("\\Seen", ignoreCase = true)
                 isStarred = flags.contains("\\Flagged", ignoreCase = true)
             }
+            Regex("\\bINTERNALDATE\\s+\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(line)?.let {
+                internalDateRaw = it.groupValues[1]
+            }
+            if (line.contains("BODYSTRUCTURE", ignoreCase = true)) {
+                val parsed = ImapProtocolHelpers.parseBodyStructureAttachments(
+                    fetchLine = line,
+                    defaultAttachmentName = tr("Anhang", "Attachment")
+                )
+                if (parsed.isNotEmpty()) {
+                    structureAttachments = parsed
+                }
+            }
 
             val literalMatch = Regex("\\{(\\d+)\\}$").find(line)
             if (literalMatch != null) {
                 val size = literalMatch.groupValues[1].toIntOrNull() ?: 0
                 val data = session.readLiteralBytes(size)
-                // Preserve exact 0x00..0xFF bytes losslessly until MIME part charsets are parsed
                 val text = String(data, Charsets.ISO_8859_1)
                 val isFull = line.contains("BODY[]", ignoreCase = true)
                 val isHeader = line.contains("HEADER", ignoreCase = true)
@@ -612,7 +887,7 @@ object RealImapClient {
         raw.replace("\r\n", "\n").split("\n").forEach { line ->
             if (line.isEmpty()) return@forEach
             if ((line.startsWith(" ") || line.startsWith("\t")) && lastKey != null) {
-                result[lastKey!!] = (result[lastKey!!].orEmpty() + " " + line.trim()).trim()
+                result[lastKey] = (result[lastKey].orEmpty() + " " + line.trim()).trim()
             } else {
                 val colon = line.indexOf(':')
                 if (colon > 0) {
@@ -626,20 +901,26 @@ object RealImapClient {
         return result
     }
 
-    private fun parseAddress(raw: String): Pair<String, String> {
+    internal fun parseAddress(raw: String): Pair<String, String> {
         val decoded = decodeMimeWords(raw).trim()
-        val angleMatch = Regex("^(.*?)<([^>]+)>$").find(decoded)
-        return if (angleMatch != null) {
+        val angleMatch = Regex("^(.*?)<([^>]+)>.*$").find(decoded)
+        if (angleMatch != null) {
             val name = angleMatch.groupValues[1].trim().trim('"').trim()
             val email = angleMatch.groupValues[2].trim()
-            name to email
-        } else {
-            val clean = decoded.trim('"').trim()
-            "" to clean
+            return name to email
         }
+        val commentMatch = Regex("^([^\\s(]+@[^\\s(]+)\\s*\\(([^)]+)\\)$").find(decoded)
+        if (commentMatch != null) {
+            val email = commentMatch.groupValues[1].trim().trim('"')
+            val name = commentMatch.groupValues[2].trim().trim('"')
+            return name to email
+        }
+        val clean = decoded.trim('"').trim()
+        return "" to clean
     }
 
-    internal fun parseDate(raw: String): Long {
+    internal fun parseDateOrNull(raw: String): Long? {
+        if (raw.isBlank()) return null
         val cleaned = raw.trim()
             .replace(Regex("\\s+"), " ")
             .replace(Regex("\\s+\\([^)]*\\)$"), "")
@@ -649,8 +930,10 @@ object RealImapClient {
             }.getOrNull()
             if (parsed != null) return parsed
         }
-        return System.currentTimeMillis()
+        return null
     }
+
+    internal fun parseDate(raw: String): Long = parseDateOrNull(raw) ?: 0L
 
     private data class ParsedMimeBodies(
         val plainBody: String,
@@ -678,10 +961,11 @@ object RealImapClient {
         val attachments = mutableListOf<AttachmentItem>()
 
         if (!boundary.isNullOrEmpty() && depth < 5) {
-            val parts = normalized.split("--$boundary")
+            // Skip index 0 (MIME preamble before first --boundary)
+            val parts = normalized.split("--$boundary").drop(1)
             for (part in parts) {
                 val trimmed = part.trim()
-                if (trimmed.isEmpty() || trimmed == "--") continue
+                if (trimmed.isEmpty() || trimmed == "--" || trimmed.startsWith("--")) continue
                 val splitIdx = trimmed.indexOf("\n\n")
                 if (splitIdx <= 0) continue
                 val partHeaders = parseHeaders(trimmed.substring(0, splitIdx))
@@ -703,7 +987,8 @@ object RealImapClient {
                             name = decodeMimeWords(decodeRawHeaderUtf8(filename ?: tr("Anhang", "Attachment"))),
                             uriString = "",
                             sizeBytes = approxBytes,
-                            mimeType = mime
+                            mimeType = mime,
+                            encoding = cte.trim().uppercase(Locale.ROOT)
                         )
                     )
                     continue
@@ -892,6 +1177,27 @@ object RealImapClient {
         }
     }
 
+    private fun decodeQuotedPrintableBytes(input: String): ByteArray {
+        val joined = input.replace("=\r\n", "").replace("=\n", "")
+        val out = ByteArrayOutputStream()
+        var i = 0
+        while (i < joined.length) {
+            val ch = joined[i]
+            if (ch == '=' && i + 2 < joined.length) {
+                val hex = joined.substring(i + 1, i + 3)
+                val byteVal = hex.toIntOrNull(16)
+                if (byteVal != null) {
+                    out.write(byteVal)
+                    i += 3
+                    continue
+                }
+            }
+            out.write(ch.code and 0xFF)
+            i++
+        }
+        return out.toByteArray()
+    }
+
     internal fun decodeQuotedPrintable(input: String, charset: Charset): String {
         val joined = input.replace("=\r\n", "").replace("=\n", "")
         val out = ByteArrayOutputStream()
@@ -965,6 +1271,7 @@ object RealImapClient {
 
     private class ImapSession(
         private val input: BufferedInputStream,
+        private val rawOutput: java.io.OutputStream,
         private val writer: BufferedWriter
     ) {
         private var tagCounter = 0
@@ -978,6 +1285,12 @@ object RealImapClient {
             writer.write(command)
             writer.write("\r\n")
             writer.flush()
+        }
+
+        fun sendRawBytes(bytes: ByteArray) {
+            writer.flush()
+            rawOutput.write(bytes)
+            rawOutput.flush()
         }
 
         fun readLine(): String? {
@@ -996,22 +1309,26 @@ object RealImapClient {
             return String(out.toByteArray(), Charsets.UTF_8)
         }
 
-        fun readLiteralBytes(declaredSize: Int): ByteArray {
-            if (declaredSize < 0 || declaredSize > MAX_DRAIN_LITERAL_BYTES) {
+        fun readLiteralBytes(
+            declaredSize: Int,
+            maxAllowed: Int = MAX_DRAIN_LITERAL_BYTES
+        ): ByteArray {
+            if (declaredSize < 0 || declaredSize > maxAllowed) {
                 throw IllegalStateException(
                     tr("IMAP-Nachricht überschreitet die zulässige Größe.", "IMAP message exceeds maximum allowed size.")
                 )
             }
-            val toRead = declaredSize.coerceIn(0, MAX_LITERAL_BYTES)
+            val keepLimit = if (maxAllowed > MAX_LITERAL_BYTES) maxAllowed else MAX_LITERAL_BYTES
+            val toRead = declaredSize.coerceIn(0, keepLimit)
             val out = ByteArrayOutputStream(minOf(toRead, 8192))
-            val buf = ByteArray(4096)
+            val buf = ByteArray(8192)
             var remaining = declaredSize
             while (remaining > 0) {
                 val chunk = minOf(buf.size, remaining)
                 val read = input.read(buf, 0, chunk)
                 if (read <= 0) break
-                if (out.size() < MAX_LITERAL_BYTES) {
-                    val keep = minOf(read, MAX_LITERAL_BYTES - out.size())
+                if (out.size() < keepLimit) {
+                    val keep = minOf(read, keepLimit - out.size())
                     out.write(buf, 0, keep)
                 }
                 remaining -= read

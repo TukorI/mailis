@@ -12,6 +12,9 @@ interface AccountDao {
     @Query("SELECT * FROM accounts ORDER BY id ASC")
     fun getAllAccounts(): Flow<List<AccountEntity>>
 
+    @Query("SELECT * FROM accounts ORDER BY id ASC")
+    suspend fun getAllAccountsOnce(): List<AccountEntity>
+
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun getAccountById(id: Long): AccountEntity?
 
@@ -33,14 +36,26 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE folder = :folder ORDER BY timestamp DESC")
     fun getAllMessagesForFolder(folder: String): Flow<List<MessageEntity>>
 
+    @Query("SELECT * FROM messages WHERE accountId = :accountId ORDER BY timestamp DESC")
+    fun getAllMessagesForAccount(accountId: Long): Flow<List<MessageEntity>>
+
+    @Query("SELECT * FROM messages ORDER BY timestamp DESC")
+    fun getAllMessages(): Flow<List<MessageEntity>>
+
     @Query("SELECT * FROM messages WHERE accountId = :accountId AND folder = :folder")
     suspend fun getMessagesForFolderOnce(accountId: Long, folder: String): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE folder = 'OUTBOX' ORDER BY timestamp ASC")
+    suspend fun getOutboxMessagesOnce(): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE id = :id")
     suspend fun getMessageById(id: Long): MessageEntity?
 
     @Query("SELECT * FROM messages WHERE accountId = :accountId AND folder = :folder AND serverUid = :serverUid LIMIT 1")
     suspend fun findByServerUid(accountId: Long, folder: String, serverUid: Long): MessageEntity?
+
+    @Query("SELECT * FROM messages WHERE accountId = :accountId AND folder = :folder AND messageIdHeader = :messageIdHeader LIMIT 1")
+    suspend fun findByMessageIdHeader(accountId: Long, folder: String, messageIdHeader: String): MessageEntity?
 
     @Query(
         "SELECT * FROM messages WHERE accountId = :accountId AND folder = :folder AND serverUid IS NULL " +
@@ -54,6 +69,9 @@ interface MessageDao {
         subject: String,
         timestamp: Long
     ): MessageEntity?
+
+    @Query("SELECT senderName, senderEmail, recipient, cc FROM messages ORDER BY timestamp DESC LIMIT 250")
+    fun getRecentAddressRecords(): Flow<List<AddressRecord>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: MessageEntity): Long
@@ -75,20 +93,27 @@ interface MessageDao {
 
     @Query(
         "SELECT folder, COUNT(*) AS count FROM messages " +
-            "WHERE accountId = :accountId AND (folder = 'DRAFTS' OR (folder = 'INBOX' AND isRead = 0)) " +
+            "WHERE accountId = :accountId AND (folder = 'DRAFTS' OR folder = 'OUTBOX' OR (folder = 'INBOX' AND isRead = 0)) " +
             "GROUP BY folder"
     )
     fun getFolderCounts(accountId: Long): Flow<List<FolderCount>>
 
     @Query(
         "SELECT folder, COUNT(*) AS count FROM messages " +
-            "WHERE folder = 'DRAFTS' OR (folder = 'INBOX' AND isRead = 0) " +
+            "WHERE folder = 'DRAFTS' OR folder = 'OUTBOX' OR (folder = 'INBOX' AND isRead = 0) " +
             "GROUP BY folder"
     )
     fun getAllFolderCounts(): Flow<List<FolderCount>>
 }
 
 data class FolderCount(val folder: String, val count: Int)
+
+data class AddressRecord(
+    val senderName: String,
+    val senderEmail: String,
+    val recipient: String,
+    val cc: String
+)
 
 @Dao
 interface TemplateDao {

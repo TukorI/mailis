@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -21,7 +23,10 @@ data class OAuthTokens(
     val expiresAtMs: Long,
     val idTokenEmail: String? = null,
     val idTokenName: String? = null
-)
+) {
+    fun isExpiredSoon(skewMs: Long = 60_000L): Boolean =
+        accessToken.isBlank() || expiresAtMs <= System.currentTimeMillis() + skewMs
+}
 
 private data class PendingOAuthRequest(
     val state: String,
@@ -93,7 +98,7 @@ object MicrosoftOAuthManager {
             )
         )
 
-        val builder = Uri.parse(AUTHORIZE_ENDPOINT).buildUpon()
+        val builder = AUTHORIZE_ENDPOINT.toUri().buildUpon()
             .appendQueryParameter("client_id", CLIENT_ID)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("redirect_uri", REDIRECT_URI)
@@ -203,12 +208,12 @@ object MicrosoftOAuthManager {
 
     private fun savePendingRequest(context: Context, req: PendingOAuthRequest) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putString("state", req.state)
-            .putString("verifier", req.codeVerifier)
-            .putLong("target_id", req.targetAccountId ?: -1L)
-            .putLong("created_at", req.createdAtMs)
-            .apply()
+        prefs.edit {
+            putString("state", req.state)
+            putString("verifier", req.codeVerifier)
+            putLong("target_id", req.targetAccountId ?: -1L)
+            putLong("created_at", req.createdAtMs)
+        }
     }
 
     private fun consumePendingRequest(context: Context): PendingOAuthRequest? {
@@ -217,12 +222,12 @@ object MicrosoftOAuthManager {
         val verifier = prefs.getString("verifier", null)
         val targetRaw = prefs.getLong("target_id", -1L)
         val createdAt = prefs.getLong("created_at", 0L)
-        prefs.edit()
-            .remove("state")
-            .remove("verifier")
-            .remove("target_id")
-            .remove("created_at")
-            .apply()
+        prefs.edit {
+            remove("state")
+            remove("verifier")
+            remove("target_id")
+            remove("created_at")
+        }
         if (state.isNullOrBlank() || verifier.isNullOrBlank()) return null
         return PendingOAuthRequest(
             state = state,

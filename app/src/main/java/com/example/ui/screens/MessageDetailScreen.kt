@@ -7,6 +7,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,25 +25,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.automirrored.filled.ReplyAll
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.MarkAsUnread
 import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Translate
-import java.text.SimpleDateFormat
-import java.util.Date
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -62,6 +73,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,9 +85,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -84,18 +100,27 @@ import com.example.R
 import com.example.data.AttachmentItem
 import com.example.data.MessageEntity
 import com.example.ui.EmailViewModel
+import com.example.ui.PendingComposeData
+import com.example.ui.components.SenderAvatar
 import com.example.ui.theme.MailisBlue
 import com.example.ui.theme.MailisGreen
 import com.example.ui.theme.MailisOrange
 import com.example.ui.theme.MailisRed
 import com.example.ui.theme.MailisSecondaryLabel
+import com.example.util.AttachmentDownloader
+import com.example.util.EmlExporter
+import com.example.util.ImapProtocolHelpers
+import com.example.util.InlineCidResolver
 import com.example.util.MarkdownFormatter
 import com.example.util.RealImapClient
+import com.example.util.RealSmtpClient
 import com.example.util.TranslatorClient
 import com.example.util.UrlValidator
 import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
 import java.net.InetAddress
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,9 +129,10 @@ fun MessageDetailScreen(
     messageId: Long,
     viewModel: EmailViewModel,
     onBack: () -> Unit,
-    onReply: (Long, String, String, String) -> Unit
+    onCompose: (Long, PendingComposeData) -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -114,13 +140,62 @@ fun MessageDetailScreen(
     var isLoading by remember { mutableStateOf(true) }
     var isDeleting by remember { mutableStateOf(false) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
+    var downloadingPartKey by remember { mutableStateOf<String?>(null) }
+    var pendingSaveAttachment by remember { mutableStateOf<AttachmentItem?>(null) }
     var isSendingReceipt by remember { mutableStateOf(false) }
     var receiptError by remember { mutableStateOf<String?>(null) }
+    var threadMessages by remember { mutableStateOf<List<MessageEntity>>(emptyList()) }
+    var expandedThreadIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var inlineCidMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var showMoveFolderDialog by remember { mutableStateOf(false) }
 
-    var selectedLang by remember { mutableStateOf("de") }
+    val defaultTargetLang = remember {
+        val deviceLang = Locale.getDefault().language.lowercase(Locale.ROOT)
+        TranslatorClient.supportedLanguages.firstOrNull { it.code == deviceLang }?.code ?: "en"
+    }
+    var selectedLang by remember { mutableStateOf(defaultTargetLang) }
     var translatedText by remember { mutableStateOf<String?>(null) }
     var translationError by remember { mutableStateOf<String?>(null) }
     var isTranslating by remember { mutableStateOf(false) }
+
+    val saveDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { destUri ->
+        val source = pendingSaveAttachment
+        pendingSaveAttachment = null
+        if (destUri != null && source != null && source.uriString.isNotBlank()) {
+            scope.launch {
+                val copyRes = AttachmentDownloader.copyUriToDestination(
+                    context = context,
+                    sourceUri = source.uriString.toUri(),
+                    destinationUri = destUri
+                )
+                copyRes.onSuccess {
+                    Toast.makeText(context, resources.getString(R.string.detail_attachment_saved), Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    attachmentError = err.localizedMessage ?: resources.getString(R.string.detail_attachment_download_failed)
+                }
+            }
+        }
+    }
+
+    val exportEmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("message/rfc822")
+    ) { destUri ->
+        val msgToExport = message
+        if (destUri != null && msgToExport != null) {
+            runCatching {
+                val eml = EmlExporter.buildEml(msgToExport)
+                context.contentResolver.openOutputStream(destUri)?.use { out ->
+                    out.write(eml.toByteArray(Charsets.UTF_8))
+                } ?: error("Output stream unavailable")
+            }.onSuccess {
+                Toast.makeText(context, resources.getString(R.string.detail_eml_saved), Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, resources.getString(R.string.detail_eml_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     LaunchedEffect(messageId) {
         isLoading = true
@@ -128,14 +203,48 @@ fun MessageDetailScreen(
         translationError = null
         attachmentError = null
         receiptError = null
+        inlineCidMap = emptyMap()
+        threadMessages = emptyList()
+        expandedThreadIds = emptySet()
         val loaded = viewModel.getMessageById(messageId)
         message = loaded
         isLoading = false
-        if (loaded != null && loaded.body.isBlank() && loaded.bodyHtml.isNullOrBlank()) {
-            val upgraded = viewModel.ensureFullMessage(loaded)
-            if (upgraded != loaded) {
-                message = upgraded
+        if (loaded != null) {
+            val activeMsg = if (loaded.body.isBlank() && loaded.bodyHtml.isNullOrBlank()) {
+                val upgraded = viewModel.ensureFullMessage(loaded)
+                if (upgraded != loaded) {
+                    message = upgraded
+                }
+                upgraded
+            } else {
+                loaded
             }
+            threadMessages = runCatching { viewModel.getThreadMessages(activeMsg) }.getOrDefault(emptyList())
+            if (!activeMsg.bodyHtml.isNullOrBlank()) {
+                inlineCidMap = runCatching { viewModel.resolveInlineImages(activeMsg) }.getOrDefault(emptyMap())
+            }
+        }
+    }
+
+    fun openLocalAttachment(file: AttachmentItem) {
+        attachmentError = null
+        val uri = runCatching { file.uriString.toUri() }.getOrNull()
+        val allowedFileProvider = "${context.packageName}.fileprovider"
+        val authority = uri?.authority.orEmpty()
+        val isOwnOtherAuthority = authority.startsWith(context.packageName, ignoreCase = true) &&
+            !authority.equals(allowedFileProvider, ignoreCase = true)
+        if (uri == null || !uri.scheme.equals("content", ignoreCase = true) || isOwnOtherAuthority) {
+            attachmentError = resources.getString(R.string.detail_attachment_unsafe)
+            return
+        }
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, file.mimeType.ifBlank { "*/*" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(viewIntent)
+        }.onFailure {
+            attachmentError = resources.getString(R.string.detail_attachment_no_app)
         }
     }
 
@@ -186,6 +295,26 @@ fun MessageDetailScreen(
                                 tint = MailisBlue
                             )
                         }
+                        IconButton(
+                            onClick = { showMoveFolderDialog = true },
+                            modifier = Modifier.testTag("detail_move_folder_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
+                                contentDescription = stringResource(R.string.folder_move_to),
+                                tint = MailisBlue
+                            )
+                        }
+                        IconButton(
+                            onClick = { exportEmlLauncher.launch(EmlExporter.suggestFilename(msg.subject)) },
+                            modifier = Modifier.testTag("detail_export_eml_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SaveAlt,
+                                contentDescription = stringResource(R.string.detail_export_eml),
+                                tint = MailisBlue
+                            )
+                        }
                     }
                     IconButton(
                         enabled = !isDeleting && currentMsg != null,
@@ -232,8 +361,17 @@ fun MessageDetailScreen(
             }
         } else {
             val defaultAttachmentName = stringResource(R.string.attachment_default_name)
-            val attachments = remember(currentMsg.attachmentName, defaultAttachmentName) {
+            val allDecodedAttachments = remember(currentMsg.attachmentName, defaultAttachmentName) {
                 AttachmentItem.decodeList(currentMsg.attachmentName, defaultAttachmentName)
+            }
+            val attachments = remember(allDecodedAttachments) {
+                allDecodedAttachments.filterNot { it.isInline }
+            }
+            val ownerAccount = remember(accounts, currentMsg.accountId) {
+                accounts.find { it.id == currentMsg.accountId } ?: accounts.firstOrNull()
+            }
+            val otherThreadMessages = remember(threadMessages, currentMsg.id) {
+                threadMessages.filter { it.id != currentMsg.id }
             }
 
             Column(
@@ -251,23 +389,92 @@ fun MessageDetailScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
+                if (otherThreadMessages.isNotEmpty()) {
+                    Text(
+                        text = pluralStringResource(R.plurals.detail_thread_messages, threadMessages.size, threadMessages.size),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MailisBlue
+                    )
+                    otherThreadMessages.forEach { tMsg ->
+                        val isExpanded = tMsg.id in expandedThreadIds
+                        val tDate = remember(tMsg.timestamp) {
+                            SimpleDateFormat("dd.MM., HH:mm", Locale.getDefault()).format(Date(tMsg.timestamp))
+                        }
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    expandedThreadIds = if (isExpanded) {
+                                        expandedThreadIds - tMsg.id
+                                    } else {
+                                        expandedThreadIds + tMsg.id
+                                    }
+                                }
+                                .testTag("thread_message_card_${tMsg.id}")
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        SenderAvatar(name = tMsg.senderName, email = tMsg.senderEmail, size = 28.dp)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = tMsg.senderName.ifBlank { tMsg.senderEmail },
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(tDate, fontSize = 11.sp, color = MailisSecondaryLabel)
+                                        Icon(
+                                            if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            tint = MailisSecondaryLabel,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                if (isExpanded) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.surface)
+                                    SelectionContainer {
+                                        Text(
+                                            text = RealImapClient.cleanPlainText(tMsg.body),
+                                            fontSize = 13.sp,
+                                            lineHeight = 19.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = RealImapClient.cleanPlainText(tMsg.body).replace(Regex("\\s+"), " ").trim(),
+                                        fontSize = 12.sp,
+                                        color = MailisSecondaryLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MailisBlue.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = currentMsg.senderName.ifBlank { currentMsg.senderEmail }.take(1).uppercase(),
-                            fontWeight = FontWeight.Bold,
-                            color = MailisBlue
-                        )
-                    }
+                    SenderAvatar(
+                        name = currentMsg.senderName,
+                        email = currentMsg.senderEmail,
+                        size = 42.dp
+                    )
 
                     Spacer(modifier = Modifier.width(12.dp))
 
@@ -291,15 +498,25 @@ fun MessageDetailScreen(
                             fontSize = 12.sp,
                             color = MailisSecondaryLabel
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val formattedDate = remember(currentMsg.timestamp) {
-                            SimpleDateFormat("EEE, dd. MMM yyyy, HH:mm", Locale.getDefault()).format(Date(currentMsg.timestamp))
+                        if (currentMsg.cc.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.inbox_cc_recipient, currentMsg.cc),
+                                fontSize = 12.sp,
+                                color = MailisSecondaryLabel
+                            )
                         }
-                        Text(
-                            text = formattedDate,
-                            fontSize = 12.sp,
-                            color = MailisSecondaryLabel
-                        )
+                        if (currentMsg.timestamp > 0L) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            val formattedDate = remember(currentMsg.timestamp) {
+                                SimpleDateFormat("EEE, dd. MMM yyyy, HH:mm", Locale.getDefault()).format(Date(currentMsg.timestamp))
+                            }
+                            Text(
+                                text = formattedDate,
+                                fontSize = 12.sp,
+                                color = MailisSecondaryLabel
+                            )
+                        }
                     }
                 }
 
@@ -340,13 +557,12 @@ fun MessageDetailScreen(
                                             isSendingReceipt = true
                                             receiptError = null
                                             scope.launch {
-                                                val account = accounts.find { it.id == currentMsg.accountId } ?: accounts.firstOrNull()
-                                                viewModel.confirmReadReceipt(currentMsg, account)
+                                                viewModel.confirmReadReceipt(currentMsg, ownerAccount)
                                                     .onSuccess {
                                                         message = currentMsg.copy(readReceiptConfirmed = true)
                                                     }
                                                     .onFailure { err ->
-                                                        receiptError = err.localizedMessage ?: context.getString(R.string.detail_receipt_failed)
+                                                        receiptError = err.localizedMessage ?: resources.getString(R.string.detail_receipt_failed)
                                                     }
                                                 isSendingReceipt = false
                                             }
@@ -374,59 +590,103 @@ fun MessageDetailScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(stringResource(R.string.detail_attachments_count, attachments.size), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             attachments.forEach { file ->
                                 val hasLocalUri = file.uriString.isNotBlank()
+                                val canDownload = !hasLocalUri && file.partId.isNotBlank() && currentMsg.serverUid != null
+                                val partKey = "${file.partId}:${file.name}"
+                                val isDownloadingThis = downloadingPartKey == partKey
+
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
                                         .then(
-                                            if (hasLocalUri) {
+                                            if ((hasLocalUri || canDownload) && !isDownloadingThis) {
                                                 Modifier.clickable {
                                                     attachmentError = null
-                                                    val uri = runCatching { Uri.parse(file.uriString) }.getOrNull()
-                                                    if (uri == null ||
-                                                        !uri.scheme.equals("content", ignoreCase = true) ||
-                                                        uri.authority.orEmpty().startsWith(context.packageName, ignoreCase = true)
-                                                    ) {
-                                                        attachmentError = context.getString(R.string.detail_attachment_unsafe)
-                                                        return@clickable
-                                                    }
-                                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                        setDataAndType(uri, file.mimeType.ifBlank { "*/*" })
-                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    }
-                                                    runCatching {
-                                                        context.startActivity(viewIntent)
-                                                    }.onFailure {
-                                                        attachmentError = context.getString(R.string.detail_attachment_no_app)
+                                                    if (hasLocalUri) {
+                                                        openLocalAttachment(file)
+                                                    } else {
+                                                        downloadingPartKey = partKey
+                                                        scope.launch {
+                                                            viewModel.downloadAttachment(currentMsg, file)
+                                                                .onSuccess { (updatedMsg, downloadedFile) ->
+                                                                    message = updatedMsg
+                                                                    openLocalAttachment(downloadedFile)
+                                                                }
+                                                                .onFailure { err ->
+                                                                    attachmentError = err.localizedMessage
+                                                                        ?: resources.getString(R.string.detail_attachment_download_failed)
+                                                                }
+                                                            downloadingPartKey = null
+                                                        }
                                                     }
                                                 }
                                             } else {
                                                 Modifier
                                             }
                                         )
-                                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                                        .padding(horizontal = 4.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        Icons.Default.AttachFile,
-                                        contentDescription = stringResource(R.string.detail_open_attachment),
-                                        tint = if (hasLocalUri) MailisBlue else MailisSecondaryLabel,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    if (isDownloadingThis) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MailisBlue)
+                                    } else {
+                                        Icon(
+                                            imageVector = if (hasLocalUri) Icons.Default.AttachFile else Icons.Default.Download,
+                                            contentDescription = stringResource(R.string.detail_open_attachment),
+                                            tint = if (hasLocalUri || canDownload) MailisBlue else MailisSecondaryLabel,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(file.name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                        val subtitle = if (hasLocalUri) {
-                                            "${file.formattedSize(context)} • ${file.mimeType}"
-                                        } else {
-                                            "${file.formattedSize(context)} • ${stringResource(R.string.detail_attachment_server_only)}"
+                                        val subtitle = when {
+                                            isDownloadingThis -> stringResource(R.string.detail_attachment_downloading)
+                                            hasLocalUri -> "${file.formattedSize(context)} • ${file.mimeType}"
+                                            canDownload -> "${file.formattedSize(context)} • ${stringResource(R.string.detail_attachment_tap_download)}"
+                                            else -> "${file.formattedSize(context)} • ${stringResource(R.string.detail_attachment_server_only)}"
                                         }
                                         Text(subtitle, fontSize = 11.sp, color = MailisSecondaryLabel)
+                                    }
+                                    if (hasLocalUri || canDownload) {
+                                        IconButton(
+                                            enabled = !isDownloadingThis,
+                                            onClick = {
+                                                attachmentError = null
+                                                if (hasLocalUri) {
+                                                    pendingSaveAttachment = file
+                                                    saveDocumentLauncher.launch(file.name)
+                                                } else {
+                                                    downloadingPartKey = partKey
+                                                    scope.launch {
+                                                        viewModel.downloadAttachment(currentMsg, file)
+                                                            .onSuccess { (updatedMsg, downloadedFile) ->
+                                                                message = updatedMsg
+                                                                pendingSaveAttachment = downloadedFile
+                                                                saveDocumentLauncher.launch(downloadedFile.name)
+                                                            }
+                                                            .onFailure { err ->
+                                                                attachmentError = err.localizedMessage
+                                                                    ?: resources.getString(R.string.detail_attachment_download_failed)
+                                                            }
+                                                        downloadingPartKey = null
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("detail_save_attachment_${file.partId.ifBlank { file.name }}")
+                                        ) {
+                                            Icon(
+                                                Icons.Default.SaveAlt,
+                                                contentDescription = stringResource(R.string.detail_save_attachment),
+                                                tint = MailisBlue,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -438,53 +698,94 @@ fun MessageDetailScreen(
                 }
 
                 val hasHtml = !currentMsg.bodyHtml.isNullOrBlank()
+                val senderTrusted = remember(currentMsg.senderEmail, settings.trustedImageSenders) {
+                    currentMsg.senderEmail.trim().lowercase(Locale.ROOT) in settings.trustedImageSenders
+                }
                 var showPlainText by remember(currentMsg.id) { mutableStateOf(false) }
-                var allowRemoteImages by remember(currentMsg.id) { mutableStateOf(false) }
+                var allowRemoteImages by remember(currentMsg.id, senderTrusted) { mutableStateOf(senderTrusted) }
+                var darkHtmlReader by remember(currentMsg.id, settings.darkHtmlReaderEnabled) {
+                    mutableStateOf(settings.darkHtmlReaderEnabled)
+                }
                 val plainBody = remember(currentMsg.body) { RealImapClient.cleanPlainText(currentMsg.body) }
+                val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
                 if (hasHtml) {
                     val html = currentMsg.bodyHtml.orEmpty()
-                    val hasRemoteImages = remember(html) {
-                        Regex("(?i)(<img[^>]+src\\s*=\\s*[\"']?https?://|url\\s*\\(\\s*[\"']?https?://)").containsMatchIn(html)
-                    }
-                    if (hasRemoteImages && !allowRemoteImages && !showPlainText) {
+                    val remoteImageCount = remember(html) { countRemoteImages(html) }
+                    if (remoteImageCount > 0 && !allowRemoteImages && !showPlainText) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MailisBlue.copy(alpha = 0.14f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(Icons.Default.Image, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
                                     Text(
-                                        text = stringResource(R.string.detail_images_blocked),
+                                        text = pluralStringResource(R.plurals.detail_images_blocked_count, remoteImageCount, remoteImageCount),
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                TextButton(
-                                    onClick = { allowRemoteImages = true },
-                                    modifier = Modifier.testTag("detail_load_images_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
                                 ) {
-                                    Text(stringResource(R.string.detail_load_images), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MailisBlue)
+                                    TextButton(
+                                        onClick = { allowRemoteImages = true },
+                                        modifier = Modifier.testTag("detail_load_images_button")
+                                    ) {
+                                        Text(stringResource(R.string.detail_load_images), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MailisBlue)
+                                    }
+                                    if (currentMsg.senderEmail.contains("@")) {
+                                        TextButton(
+                                            onClick = {
+                                                viewModel.addTrustedImageSender(currentMsg.senderEmail)
+                                                allowRemoteImages = true
+                                            },
+                                            modifier = Modifier.testTag("detail_trust_sender_button")
+                                        ) {
+                                            Text(stringResource(R.string.detail_trust_sender), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MailisGreen)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (isDarkTheme && !showPlainText) {
+                            TextButton(
+                                onClick = { darkHtmlReader = !darkHtmlReader },
+                                modifier = Modifier.testTag("detail_dark_html_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (darkHtmlReader) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                    contentDescription = null,
+                                    tint = MailisBlue,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (darkHtmlReader) R.string.detail_dark_html_on else R.string.detail_dark_html_off
+                                    ),
+                                    fontSize = 12.sp,
+                                    color = MailisBlue
+                                )
+                            }
+                        }
                         TextButton(onClick = { showPlainText = !showPlainText }) {
                             Text(
                                 text = stringResource(
@@ -497,27 +798,31 @@ fun MessageDetailScreen(
                     }
                 }
 
-                val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 if (hasHtml && !showPlainText) {
+                    val useDarkHtml = isDarkTheme && darkHtmlReader
+                    val resolvedHtml = remember(currentMsg.bodyHtml, inlineCidMap) {
+                        InlineCidResolver.replaceCidsWithDataUris(currentMsg.bodyHtml.orEmpty(), inlineCidMap)
+                    }
                     Card(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isDarkTheme) MaterialTheme.colorScheme.surface else Color.White
+                            containerColor = if (useDarkHtml) MaterialTheme.colorScheme.surface else Color.White
                         )
                     ) {
                         SafeEmailHtmlView(
-                            html = currentMsg.bodyHtml.orEmpty(),
+                            html = resolvedHtml,
                             allowRemoteImages = allowRemoteImages,
-                            isDarkTheme = isDarkTheme,
-                            modifier = Modifier.fillMaxWidth()
+                            useDarkReader = useDarkHtml,
+                            modifier = Modifier.fillMaxWidth(),
+                            hasInlineDataImages = inlineCidMap.isNotEmpty()
                         )
                     }
                 } else {
                     val annotatedBody = remember(plainBody) {
-                        MarkdownFormatter.parseToAnnotatedString(
-                            markdown = plainBody,
+                        MarkdownFormatter.linkifyPlainText(
+                            text = plainBody,
                             linkColor = MailisBlue,
-                            codeBg = Color.Gray.copy(alpha = 0.2f)
+                            quoteColor = MailisSecondaryLabel
                         )
                     }
 
@@ -575,7 +880,7 @@ fun MessageDetailScreen(
                                     scope.launch {
                                         viewModel.translateMessage(plainBody, selectedLang)
                                             .onSuccess { translatedText = it }
-                                            .onFailure { translationError = it.localizedMessage ?: context.getString(R.string.detail_translate_failed) }
+                                            .onFailure { translationError = it.localizedMessage ?: resources.getString(R.string.detail_translate_failed) }
                                         isTranslating = false
                                     }
                                 },
@@ -600,75 +905,271 @@ fun MessageDetailScreen(
                     }
                 }
 
+                // Reply / Reply All / Forward action row
+                val isSentFolder = currentMsg.folder == "SENT"
                 val replyTarget = remember(currentMsg.folder, currentMsg.senderEmail, currentMsg.recipient) {
-                    val raw = if (currentMsg.folder == "SENT") currentMsg.recipient else currentMsg.senderEmail
-                    extractEmailAddress(raw)
+                    if (isSentFolder) {
+                        RealSmtpClient.parseRecipients(currentMsg.recipient).joinToString(", ")
+                    } else {
+                        RealSmtpClient.sanitizeEmailAddress(currentMsg.senderEmail)
+                    }
+                }
+                val selfEmail = ownerAccount?.email?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val replyAllCc = remember(currentMsg.recipient, currentMsg.cc, replyTarget, selfEmail) {
+                    if (isSentFolder) {
+                        currentMsg.cc.trim()
+                    } else {
+                        val toSet = RealSmtpClient.parseRecipients(replyTarget).map { it.lowercase(Locale.ROOT) }.toSet()
+                        val candidates = RealSmtpClient.parseRecipients(currentMsg.recipient) +
+                            RealSmtpClient.parseRecipients(currentMsg.cc)
+                        candidates
+                            .filter { addr ->
+                                val lower = addr.lowercase(Locale.ROOT)
+                                lower != selfEmail && lower !in toSet
+                            }
+                            .distinctBy { it.lowercase(Locale.ROOT) }
+                            .joinToString(", ")
+                    }
+                }
+                val showReplyAll = !isSentFolder && replyAllCc.isNotBlank()
+
+                fun buildQuotedBody(isForward: Boolean): String {
+                    val dateStr = if (currentMsg.timestamp > 0L) {
+                        SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(currentMsg.timestamp))
+                    } else ""
+                    val header = resources.getString(
+                        if (isForward) R.string.detail_quote_forwarded_header else R.string.detail_quote_original_header
+                    )
+                    val fromLine = resources.getString(
+                        R.string.detail_quote_from,
+                        "${currentMsg.senderName.ifBlank { currentMsg.senderEmail }} <${currentMsg.senderEmail}>"
+                    )
+                    val dateLine = resources.getString(R.string.detail_quote_date, dateStr)
+                    val subjectLine = resources.getString(R.string.detail_quote_subject, currentMsg.subject)
+                    val bodySource = plainBody.trim()
+                    val quoted = if (isForward) bodySource else bodySource.lines().joinToString("\n") { line -> "> $line" }
+                    return "\n\n\n$header\n$fromLine\n$dateLine\n$subjectLine\n\n$quoted"
                 }
 
-                if (replyTarget.contains("@")) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            val replySubject = if (currentMsg.subject.startsWith("Re:", ignoreCase = true)) {
-                                currentMsg.subject
-                            } else {
-                                "Re: ${currentMsg.subject}"
-                            }
-                            val dateStr = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
-                                .format(Date(currentMsg.timestamp))
-                            val quoteHeader = "\n\n\n--- Ursprüngliche Nachricht ---\n" +
-                                "Von: ${currentMsg.senderName.ifBlank { currentMsg.senderEmail }} <${currentMsg.senderEmail}>\n" +
-                                "Datum: $dateStr\n" +
-                                "Betreff: ${currentMsg.subject}\n\n"
-                            val quoteBody = currentMsg.body.trim().lines().joinToString("\n") { line -> "> $line" }
-                            val fullQuote = quoteHeader + quoteBody
-                            onReply(currentMsg.accountId, replyTarget, replySubject, fullQuote)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("detail_reply_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MailisBlue)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            stringResource(
-                                if (currentMsg.folder == "SENT") R.string.detail_write_again else R.string.detail_reply
+                fun buildThreadReferences(): Pair<String?, String?> {
+                    val parentId = currentMsg.messageIdHeader?.trim()?.takeIf { it.isNotBlank() } ?: return null to null
+                    val existingRefs = currentMsg.referencesHeader?.trim().orEmpty()
+                    val combinedRefs = when {
+                        existingRefs.isBlank() -> parentId
+                        existingRefs.contains(parentId) -> existingRefs
+                        else -> "$existingRefs $parentId"
+                    }
+                    return parentId to combinedRefs
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (replyTarget.contains("@")) {
+                        Button(
+                            onClick = {
+                                val replySubject = if (currentMsg.subject.startsWith("Re:", ignoreCase = true)) {
+                                    currentMsg.subject
+                                } else {
+                                    "Re: ${currentMsg.subject}"
+                                }
+                                val (inReplyToHeader, refsHeader) = buildThreadReferences()
+                                onCompose(
+                                    currentMsg.accountId,
+                                    PendingComposeData(
+                                        recipient = replyTarget,
+                                        cc = if (isSentFolder) currentMsg.cc else "",
+                                        subject = replySubject,
+                                        body = buildQuotedBody(isForward = false),
+                                        inReplyTo = inReplyToHeader,
+                                        references = refsHeader
+                                    )
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_reply_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MailisBlue)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (isSentFolder) R.string.detail_write_again else R.string.detail_reply
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (showReplyAll) {
+                        OutlinedButton(
+                            onClick = {
+                                val replySubject = if (currentMsg.subject.startsWith("Re:", ignoreCase = true)) {
+                                    currentMsg.subject
+                                } else {
+                                    "Re: ${currentMsg.subject}"
+                                }
+                                val (inReplyToHeader, refsHeader) = buildThreadReferences()
+                                onCompose(
+                                    currentMsg.accountId,
+                                    PendingComposeData(
+                                        recipient = replyTarget,
+                                        cc = replyAllCc,
+                                        subject = replySubject,
+                                        body = buildQuotedBody(isForward = false),
+                                        inReplyTo = inReplyToHeader,
+                                        references = refsHeader
+                                    )
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_reply_all_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ReplyAll, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.detail_reply_all), color = MailisBlue, maxLines = 1)
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val fwdSubject = if (currentMsg.subject.startsWith("Fwd:", ignoreCase = true) ||
+                            currentMsg.subject.startsWith("WG:", ignoreCase = true)
+                        ) {
+                            currentMsg.subject
+                        } else {
+                            "Fwd: ${currentMsg.subject}"
+                        }
+                        val localAttachments = attachments.filter { it.uriString.isNotBlank() }
+                        onCompose(
+                            currentMsg.accountId,
+                            PendingComposeData(
+                                recipient = "",
+                                subject = fwdSubject,
+                                body = buildQuotedBody(isForward = true),
+                                attachments = localAttachments
                             )
                         )
-                    }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_forward_button"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.detail_forward), color = MailisBlue)
                 }
             }
         }
     }
+
+    if (showMoveFolderDialog && currentMsg != null) {
+        val customFoldersFlow = remember(currentMsg.accountId) { viewModel.customFoldersFlow(currentMsg.accountId) }
+        val customFolders by customFoldersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        val standardTargets = listOf(
+            "INBOX" to stringResource(R.string.folder_inbox),
+            "ARCHIVE" to stringResource(R.string.folder_archive),
+            "TRASH" to stringResource(R.string.folder_trash)
+        )
+        val allTargets = standardTargets + customFolders.map { wire ->
+            wire to ImapProtocolHelpers.decodeModifiedUtf7(wire)
+        }
+        AlertDialog(
+            onDismissRequest = { showMoveFolderDialog = false },
+            title = { Text(stringResource(R.string.folder_move_to)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    allTargets.filter { it.first != currentMsg.folder }.forEach { (key, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    showMoveFolderDialog = false
+                                    scope.launch {
+                                        viewModel.moveMessageToFolder(currentMsg, key)
+                                            .onSuccess {
+                                                Toast.makeText(
+                                                    context,
+                                                    resources.getString(R.string.folder_moved, label),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                onBack()
+                                            }
+                                            .onFailure { err ->
+                                                Toast.makeText(
+                                                    context,
+                                                    err.localizedMessage ?: resources.getString(R.string.error_imap_sync_change),
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Folder, contentDescription = null, tint = MailisBlue, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(label, fontSize = 14.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMoveFolderDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
 }
 
-private fun extractEmailAddress(raw: String): String {
-    val trimmed = raw.trim()
-    val angle = Regex("<([^>]+)>").find(trimmed)?.groupValues?.getOrNull(1)
-    return (angle ?: trimmed).trim()
+internal fun countRemoteImages(html: String): Int {
+    val imgMatches = Regex("(?i)<img[^>]+src\\s*=\\s*[\"']?(https?://[^\"'\\s>]+)")
+        .findAll(html)
+        .map { it.groupValues[1] }
+        .toSet()
+    val cssMatches = Regex("(?i)url\\s*\\(\\s*[\"']?(https?://[^\"'\\s)]+)")
+        .findAll(html)
+        .map { it.groupValues[1] }
+        .toSet()
+    return (imgMatches + cssMatches).size
 }
 
 @Composable
 private fun SafeEmailHtmlView(
     html: String,
     allowRemoteImages: Boolean,
-    isDarkTheme: Boolean,
-    modifier: Modifier = Modifier
+    useDarkReader: Boolean,
+    modifier: Modifier = Modifier,
+    hasInlineDataImages: Boolean = false
 ) {
     val context = LocalContext.current
     val currentAllowRemoteImages by rememberUpdatedState(allowRemoteImages)
-    var measuredHeightDp by remember(html, allowRemoteImages, isDarkTheme) { mutableStateOf(240) }
-    val csp = if (allowRemoteImages) {
-        "default-src 'none'; img-src https:; style-src 'unsafe-inline';"
-    } else {
-        "default-src 'none'; style-src 'unsafe-inline';"
+    var measuredHeightDp by remember(html, allowRemoteImages, useDarkReader) { mutableIntStateOf(240) }
+    val csp = when {
+        allowRemoteImages && hasInlineDataImages -> "default-src 'none'; img-src https: data:; style-src 'unsafe-inline';"
+        allowRemoteImages -> "default-src 'none'; img-src https:; style-src 'unsafe-inline';"
+        hasInlineDataImages -> "default-src 'none'; img-src data:; style-src 'unsafe-inline';"
+        else -> "default-src 'none'; style-src 'unsafe-inline';"
     }
-    val textColor = if (isDarkTheme) "#f2f2f7" else "#1c1c1e"
-    val bgColor = if (isDarkTheme) "#1c1c1e" else "#ffffff"
-    val linkHex = if (isDarkTheme) "#4da3ff" else "#007aff"
-    val wrappedHtml = remember(html, csp, textColor, bgColor, linkHex) {
+    val darkReaderCss = if (useDarkReader) {
+        """
+        html { background: #1c1c1e; filter: invert(0.92) hue-rotate(180deg); }
+        img, picture, video, svg { filter: invert(1) hue-rotate(180deg); }
+        """.trimIndent()
+    } else {
+        ""
+    }
+    val wrappedHtml = remember(html, csp, useDarkReader) {
         """
         <!DOCTYPE html>
         <html>
@@ -677,10 +1178,11 @@ private fun SafeEmailHtmlView(
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <meta http-equiv="Content-Security-Policy" content="$csp">
             <style>
-                body { font-family: sans-serif; color: $textColor; background: $bgColor; margin: 12px; word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.45; }
+                body { font-family: sans-serif; color: #1c1c1e; background: #ffffff; margin: 12px; word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.45; }
                 img { max-width: 100%; height: auto; }
                 table { max-width: 100% !important; width: auto !important; }
-                a { color: $linkHex; }
+                a { color: #007aff; }
+                $darkReaderCss
             </style>
         </head>
         <body>$html</body>
@@ -763,14 +1265,14 @@ private fun SafeEmailHtmlView(
                         view?.postDelayed(measureHeight, 800)
                     }
                 }
-                tag = "$allowRemoteImages:$isDarkTheme:${wrappedHtml.hashCode()}"
+                tag = "$allowRemoteImages:$useDarkReader:${wrappedHtml.hashCode()}"
                 loadDataWithBaseURL(null, wrappedHtml, "text/html", "UTF-8", null)
             }
         },
         update = { webView ->
             webView.settings.loadsImagesAutomatically = allowRemoteImages
             webView.settings.blockNetworkImage = !allowRemoteImages
-            val tagKey = "$allowRemoteImages:$isDarkTheme:${wrappedHtml.hashCode()}"
+            val tagKey = "$allowRemoteImages:$useDarkReader:${wrappedHtml.hashCode()}"
             if (webView.tag != tagKey) {
                 webView.tag = tagKey
                 webView.loadDataWithBaseURL(null, wrappedHtml, "text/html", "UTF-8", null)
@@ -786,6 +1288,7 @@ private fun SafeEmailHtmlView(
 internal fun shouldAllowWebViewResource(url: String?, allowRemoteImages: Boolean): Boolean {
     if (url.isNullOrBlank()) return false
     if (url.equals("about:blank", ignoreCase = true)) return true
+    if (url.startsWith("data:image/", ignoreCase = true)) return true
     if (!allowRemoteImages) return false
     val parsed = UrlValidator.validateHttpsUrl(url).getOrNull() ?: return false
     return runCatching {

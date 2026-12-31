@@ -22,17 +22,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Mail
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +84,7 @@ fun AccountSetupScreen(
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val oauthState by viewModel.oauthState.collectAsStateWithLifecycle()
     val providers = remember {
@@ -98,6 +104,7 @@ fun AccountSetupScreen(
     var displayName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var imapHost by remember { mutableStateOf(providers.first().imapHost) }
     var imapPortText by remember { mutableStateOf(providers.first().imapPort.toString()) }
     var smtpHost by remember { mutableStateOf(providers.first().smtpHost) }
@@ -129,33 +136,33 @@ fun AccountSetupScreen(
         val parsedSmtpPort = smtpPortText.trim().toIntOrNull()
         when {
             !Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches() -> {
-                formError = context.getString(R.string.setup_error_invalid_email)
+                formError = resources.getString(R.string.setup_error_invalid_email)
                 return
             }
             imapCheck.isFailure -> {
-                formError = context.getString(
+                formError = resources.getString(
                     R.string.setup_error_invalid_imap_host,
                     imapCheck.exceptionOrNull()?.localizedMessage.orEmpty()
                 )
                 return
             }
             parsedImapPort == null || parsedImapPort !in 1..65535 -> {
-                formError = context.getString(R.string.setup_error_invalid_imap_port)
+                formError = resources.getString(R.string.setup_error_invalid_imap_port)
                 return
             }
             smtpCheck.isFailure -> {
-                formError = context.getString(
+                formError = resources.getString(
                     R.string.setup_error_invalid_smtp_host,
                     smtpCheck.exceptionOrNull()?.localizedMessage.orEmpty()
                 )
                 return
             }
             parsedSmtpPort == null || parsedSmtpPort !in 1..65535 -> {
-                formError = context.getString(R.string.setup_error_invalid_smtp_port)
+                formError = resources.getString(R.string.setup_error_invalid_smtp_port)
                 return
             }
             password.isBlank() -> {
-                formError = context.getString(R.string.setup_error_missing_password)
+                formError = resources.getString(R.string.setup_error_missing_password)
                 return
             }
         }
@@ -181,7 +188,7 @@ fun AccountSetupScreen(
                 password = ""
                 onAccountAdded(id)
             }.onFailure { err ->
-                formError = err.localizedMessage ?: context.getString(R.string.setup_error_login_failed)
+                formError = err.localizedMessage ?: resources.getString(R.string.setup_error_login_failed)
             }
         }
     }
@@ -337,7 +344,19 @@ fun AccountSetupScreen(
                         )
                     )
                 },
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(
+                        onClick = { passwordVisible = !passwordVisible },
+                        modifier = Modifier.testTag("setup_password_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = stringResource(R.string.setup_password_toggle),
+                            tint = MailisSecondaryLabel
+                        )
+                    }
+                },
                 supportingText = {
                     Text(
                         stringResource(
@@ -504,6 +523,15 @@ fun AccountSetupScreen(
                     )
                 } else {
                     Text(stringResource(R.string.inbox_sign_in_microsoft), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (isOAuthBusy) {
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = { viewModel.cancelPendingOAuth() },
+                    modifier = Modifier.testTag("setup_cancel_oauth_button")
+                ) {
+                    Text(stringResource(R.string.setup_cancel_oauth), color = MailisRed)
                 }
             }
         } else {

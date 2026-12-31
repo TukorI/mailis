@@ -15,6 +15,7 @@ data class AccountEntity(
     val displayName: String = "",
     val signature: String = "",
     val signatureEnabled: Boolean = true,
+    val vacationTemplate: String = "",
     val isAuthenticated: Boolean = false,
     val authType: String = AUTH_PASSWORD
 ) {
@@ -32,7 +33,7 @@ data class AccountEntity(
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val accountId: Long,
-    val folder: String, // INBOX, SENT, DRAFTS, TRASH, ARCHIVE
+    val folder: String, // INBOX, SENT, DRAFTS, OUTBOX, TRASH, ARCHIVE, or custom IMAP folder
     val senderName: String,
     val senderEmail: String,
     val recipient: String,
@@ -46,7 +47,13 @@ data class MessageEntity(
     val requestReadReceipt: Boolean = false,
     val readReceiptConfirmed: Boolean = false,
     val serverUid: Long? = null,
-    val bodyHtml: String? = null
+    val bodyHtml: String? = null,
+    val cc: String = "",
+    val bcc: String = "",
+    val messageIdHeader: String? = null,
+    val inReplyTo: String? = null,
+    val referencesHeader: String? = null,
+    val scheduledAtMs: Long = 0L
 )
 
 @Entity(tableName = "templates")

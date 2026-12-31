@@ -13,17 +13,15 @@
     <string name="common_selected">Selected</string>
     <string name="common_active">Active</string>
     <string name="common_disabled">Disabled</string>
-    <string name="common_activate">Enable</string>
-    <string name="common_deactivate">Disable</string>
+    <string name="common_undo">Undo</string>
     <string name="common_no_subject">(No subject)</string>
     <string name="common_me">Me</string>
-    <string name="common_unknown">Unknown</string>
-    <string name="common_no_readable_body">(No readable message text)</string>
 
     <!-- Folders & Sidebar -->
     <string name="folder_inbox">Inbox</string>
     <string name="folder_sent">Sent</string>
     <string name="folder_drafts">Drafts</string>
+    <string name="folder_outbox">Outbox</string>
     <string name="folder_archive">Archive</string>
     <string name="folder_trash">Trash</string>
     <string name="sidebar_title">Mailboxes</string>
@@ -32,8 +30,14 @@
 
     <!-- Inbox -->
     <string name="inbox_all_mailboxes">All Mailboxes</string>
-    <string name="inbox_accounts_active">%1$d accounts active</string>
-    <string name="inbox_folder_accounts">%1$s • %2$d accounts</string>
+    <plurals name="inbox_accounts_active">
+        <item quantity="one">%1$d account active</item>
+        <item quantity="other">%1$d accounts active</item>
+    </plurals>
+    <plurals name="inbox_folder_accounts">
+        <item quantity="one">%1$s • %2$d account</item>
+        <item quantity="other">%1$s • %2$d accounts</item>
+    </plurals>
     <string name="inbox_folder_not_signed_in">%1$s • Signed out</string>
     <string name="inbox_email_not_signed_in">%1$s • Signed out</string>
     <string name="inbox_open_drawer">Open mailboxes</string>
@@ -45,9 +49,33 @@
     <string name="inbox_clear_search">Clear search</string>
     <string name="inbox_search_empty_title">No emails found for “%1$s”</string>
     <string name="inbox_search_empty_subtitle">Try a different term or clear the search.</string>
+    <string name="inbox_filter_unread">Unread</string>
+    <string name="inbox_filter_starred">Starred</string>
+    <string name="inbox_filter_attachments">Attachments</string>
+    <string name="inbox_filter_all_folders">All folders</string>
+    <string name="inbox_filter_empty_title">No matching emails</string>
+    <string name="inbox_filter_empty_subtitle">Adjust or clear your active filters.</string>
+    <string name="inbox_date_today">Today</string>
+    <string name="inbox_date_yesterday">Yesterday</string>
+    <string name="inbox_date_this_week">This week</string>
+    <string name="inbox_date_older">Older</string>
+    <plurals name="inbox_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="inbox_select_all">Select all</string>
+    <string name="inbox_undo_archived">Archived</string>
+    <string name="inbox_undo_deleted">Deleted</string>
+    <string name="inbox_undo_moved_trash">Moved to trash</string>
+    <string name="inbox_undo_sending">Sending email…</string>
+    <string name="inbox_outbox_banner">Queued emails in Outbox</string>
+    <string name="inbox_outbox_send_now">Send now</string>
     <string name="inbox_microsoft_sign_in_short">Microsoft sign-in</string>
     <string name="inbox_oauth_completing">Completing Microsoft sign-in…</string>
-    <string name="inbox_new_messages">%1$d new email(s) fetched.</string>
+    <plurals name="inbox_new_messages">
+        <item quantity="one">%1$d new email fetched.</item>
+        <item quantity="other">%1$d new emails fetched.</item>
+    </plurals>
     <string name="inbox_empty_folder">No messages in %1$s</string>
     <string name="inbox_pull_to_refresh">Pull down to refresh</string>
     <string name="inbox_pull_or_sign_in">Pull down or tap Sign in</string>
@@ -61,6 +89,7 @@
     <string name="inbox_login_dialog_title">Sign in to %1$s</string>
     <string name="inbox_password_label">Password / App password</string>
     <string name="inbox_to_recipient">To: %1$s</string>
+    <string name="inbox_cc_recipient">CC: %1$s</string>
     <string name="inbox_no_recipient">(No recipient)</string>
     <string name="inbox_attachment_desc">Attachment</string>
     <string name="inbox_star_desc">Star</string>
@@ -83,6 +112,7 @@
     <string name="setup_email_label">Email address</string>
     <string name="setup_app_password_label">App password</string>
     <string name="setup_password_label">Password / App password</string>
+    <string name="setup_password_toggle">Show or hide password</string>
     <string name="setup_app_password_hint">App password required — stored safely in Android Keystore.</string>
     <string name="setup_password_hint">Stored safely in Android Keystore.</string>
     <string name="setup_imap_host_label">IMAP server</string>
@@ -94,6 +124,7 @@
     <string name="setup_signature_label">Email signature</string>
     <string name="setup_checking_session">Verifying sign-in…</string>
     <string name="setup_waiting_browser">Waiting for browser…</string>
+    <string name="setup_cancel_oauth">Cancel sign-in</string>
     <string name="setup_checking_login">Checking credentials…</string>
     <string name="setup_connect_account">Sign in &amp; connect account</string>
     <string name="setup_error_invalid_email">Please enter a valid email address.</string>
@@ -112,6 +143,9 @@
     <string name="compose_send">Send</string>
     <string name="compose_from">From</string>
     <string name="compose_to">To (Recipient)</string>
+    <string name="compose_cc">CC</string>
+    <string name="compose_bcc">BCC</string>
+    <string name="compose_cc_bcc_toggle">CC / BCC</string>
     <string name="compose_subject">Subject</string>
     <string name="compose_template">Template</string>
     <string name="compose_files">Files</string>
@@ -122,19 +156,19 @@
     <string name="compose_link">Insert link</string>
     <string name="compose_code">Code</string>
     <string name="compose_preview">Preview</string>
-    <string name="compose_no_preview">_No preview available_</string>
+    <string name="compose_no_preview">*No preview available*</string>
     <string name="compose_body_hint">Write message (Markdown supported)…</string>
     <string name="compose_request_read_receipt">Request read receipt</string>
     <string name="compose_signature_this_email">Signature for this email</string>
-    <string name="compose_signature_active">Signature active</string>
-    <string name="compose_signature_inactive">Signature disabled</string>
     <string name="compose_link_placeholder">Link text</string>
     <string name="compose_insert_template">Insert template</string>
     <string name="compose_no_templates">No templates saved.</string>
     <string name="compose_error_invalid_recipient">Please enter valid recipient address(es).</string>
+    <string name="compose_error_invalid_cc_bcc">Please enter valid CC/BCC address(es).</string>
     <string name="compose_error_empty_draft">Please add a recipient, subject, text, or attachment.</string>
     <string name="compose_error_draft_save">Could not save draft.</string>
     <string name="compose_error_send_failed">Could not send email via SMTP.</string>
+    <string name="compose_queued_outbox">Offline: Email queued in Outbox and will be sent automatically once online.</string>
     <string name="compose_discard_dialog_title">Save draft?</string>
     <string name="compose_discard_dialog_text">Do you want to save your message as a draft or discard it?</string>
     <string name="compose_discard_dialog_discard">Discard</string>
@@ -155,18 +189,36 @@
     <string name="detail_receipt_failed">Failed to send.</string>
     <string name="detail_attachments_count">Attachments (%1$d)</string>
     <string name="detail_open_attachment">Open attachment</string>
+    <string name="detail_save_attachment">Save attachment</string>
+    <string name="detail_attachment_saved">Attachment saved.</string>
+    <string name="detail_attachment_downloading">Downloading…</string>
+    <string name="detail_attachment_tap_download">Tap to download</string>
+    <string name="detail_attachment_download_failed">Failed to download attachment.</string>
     <string name="detail_attachment_unsafe">Attachment cannot be opened directly for security reasons.</string>
     <string name="detail_attachment_no_app">No app available to open file or missing permission.</string>
-    <string name="detail_attachment_server_only">Attachment on server (download not yet supported)</string>
-    <string name="detail_images_blocked">External images blocked for privacy</string>
-    <string name="detail_load_images">Load images</string>
+    <string name="detail_attachment_server_only">Attachment on server (no part ID available)</string>
+    <plurals name="detail_images_blocked_count">
+        <item quantity="one">%1$d external image / tracker blocked</item>
+        <item quantity="other">%1$d external images / trackers blocked</item>
+    </plurals>
+    <string name="detail_load_images">Load once</string>
+    <string name="detail_trust_sender">Always trust</string>
+    <string name="detail_dark_html_on">Dark mode</string>
+    <string name="detail_dark_html_off">Original colors</string>
     <string name="detail_view_html">HTML view</string>
     <string name="detail_view_plain">Plain-text view</string>
     <string name="detail_translator_title">Translator (LibreTranslate)</string>
     <string name="detail_translate_button">Translate into selected language</string>
     <string name="detail_translate_failed">Translation failed</string>
     <string name="detail_reply">Reply</string>
+    <string name="detail_reply_all">Reply all</string>
+    <string name="detail_forward">Forward</string>
     <string name="detail_write_again">Write again</string>
+    <string name="detail_quote_original_header">--- Original message ---</string>
+    <string name="detail_quote_forwarded_header">--- Forwarded message ---</string>
+    <string name="detail_quote_from">From: %1$s</string>
+    <string name="detail_quote_date">Date: %1$s</string>
+    <string name="detail_quote_subject">Subject: %1$s</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -181,6 +233,28 @@
     <string name="settings_theme_system">System default</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_privacy_section">Privacy &amp; Security</string>
+    <string name="settings_app_lock_title">App lock (Biometrics / PIN)</string>
+    <string name="settings_app_lock_subtitle">Unlock Mailis with fingerprint or device PIN on launch</string>
+    <string name="settings_screenshot_title">Screenshot protection</string>
+    <string name="settings_screenshot_subtitle">Blocks screenshots and hides preview in app switcher</string>
+    <plurals name="settings_trusted_senders_count">
+        <item quantity="one">%1$d trusted image sender</item>
+        <item quantity="other">%1$d trusted image senders</item>
+    </plurals>
+    <string name="settings_trusted_senders_reset">Reset</string>
+    <string name="settings_comfort_section">Comfort &amp; Synchronization</string>
+    <string name="settings_bg_sync_title">Background sync (no Google Push)</string>
+    <string name="settings_bg_sync_off">Off</string>
+    <string name="settings_bg_sync_15m">15 min</string>
+    <string name="settings_bg_sync_30m">30 min</string>
+    <string name="settings_bg_sync_60m">60 min</string>
+    <string name="settings_undo_send_title">Undo send buffer (5 sec)</string>
+    <string name="settings_undo_send_subtitle">Allows briefly cancelling after tapping Send</string>
+    <string name="settings_conversation_title">Conversation view</string>
+    <string name="settings_conversation_subtitle">Group emails with the same topic in the list</string>
+    <string name="settings_dark_html_title">Dark HTML reader</string>
+    <string name="settings_dark_html_subtitle">Gently adapts bright newsletters in Dark Mode</string>
     <string name="settings_swipe_title">Swipe gestures</string>
     <string name="settings_swipe_left">Swipe left</string>
     <string name="settings_swipe_right">Swipe right</string>
@@ -202,6 +276,16 @@
     <string name="settings_remove_account_dialog_title">Remove account?</string>
     <string name="settings_remove_account_dialog_body">Account %1$s and locally cached messages and credentials will be removed from this device. Emails on the server remain untouched.</string>
 
+    <!-- App lock & Notifications -->
+    <string name="lock_title">Mailis is locked</string>
+    <string name="lock_subtitle">Unlock Mailis with biometrics or device PIN to read your emails.</string>
+    <string name="lock_unlock_button">Unlock now</string>
+    <string name="lock_prompt_title">Unlock Mailis</string>
+    <string name="lock_prompt_subtitle">Confirm access to your mailboxes</string>
+    <string name="notification_channel_name">New emails</string>
+    <string name="notification_channel_desc">Notifications for newly fetched emails in the background</string>
+    <string name="notification_action_mark_read">Mark read</string>
+
     <!-- Templates -->
     <string name="templates_title">Email templates</string>
     <string name="templates_new">New template</string>
@@ -209,7 +293,6 @@
     <string name="templates_empty">No templates saved yet.</string>
     <string name="templates_field_title">Title</string>
     <string name="templates_field_content">Text (Markdown supported)</string>
-    <string name="templates_error_empty">Please enter both title and text.</string>
     <string name="default_signature">--\nSent with Mailis</string>
     <string name="default_template_1_title">Quick confirmation</string>
     <string name="default_template_1_body">Hello,\n\nthank you for your message. I have received everything and will get back to you **as soon as possible**.</string>
@@ -252,4 +335,68 @@
     <string name="error_receipt_send_failed">Could not send read receipt via SMTP.</string>
     <string name="receipt_subject_prefix">Read receipt: %1$s</string>
     <string name="receipt_body">The message "%1$s" was opened by %2$s.</string>
+
+    <!-- Improvements: Send later, outbox, folders, search, thread, export, backup -->
+    <string name="compose_send_later">Send later</string>
+    <string name="compose_send_later_title">Schedule send</string>
+    <string name="compose_send_later_plus_1h">In 1 hour</string>
+    <string name="compose_send_later_today_18">Today, 6:00 PM</string>
+    <string name="compose_send_later_tomorrow_8">Tomorrow, 8:00 AM</string>
+    <string name="compose_send_later_next_monday_9">Next Monday, 9:00 AM</string>
+    <string name="compose_send_later_custom">Pick date &amp; time…</string>
+    <string name="compose_send_later_scheduled">Email scheduled for %1$s</string>
+    <string name="compose_vacation_template_title">Out-of-office template</string>
+    <string name="compose_send_later_invalid_time">Please choose a time in the future.</string>
+
+    <string name="outbox_scheduled_badge">Scheduled: %1$s</string>
+    <string name="outbox_queued_badge">Queued</string>
+    <string name="outbox_action_send_now">Send now</string>
+    <string name="outbox_action_edit">Edit</string>
+    <string name="outbox_action_cancel">Cancel</string>
+    <string name="outbox_sent_single">Message sent.</string>
+    <string name="outbox_send_failed">Failed to send.</string>
+
+    <string name="sidebar_custom_folders">Custom folders</string>
+    <string name="sidebar_add_folder">Create folder</string>
+    <string name="sidebar_refresh_folders">Refresh folders</string>
+    <string name="folder_create_title">New IMAP folder</string>
+    <string name="folder_create_label">Folder name</string>
+    <string name="folder_create_success">Folder "%1$s" created.</string>
+    <string name="folder_create_failed">Could not create folder.</string>
+    <string name="folder_move_to">Move to</string>
+    <string name="folder_moved">Moved to "%1$s".</string>
+
+    <string name="inbox_search_op_from">from:</string>
+    <string name="inbox_search_op_attachment">has:attachment</string>
+    <string name="inbox_search_op_unread">is:unread</string>
+    <string name="inbox_search_op_starred">is:starred</string>
+    <string name="inbox_search_op_sent">folder:SENT</string>
+
+    <plurals name="detail_thread_messages">
+        <item quantity="one">Conversation (%1$d message)</item>
+        <item quantity="other">Conversation (%1$d messages)</item>
+    </plurals>
+    <string name="detail_export_eml">Export as .eml</string>
+    <string name="detail_eml_saved">Message saved as .eml.</string>
+    <string name="detail_eml_failed">Failed to export .eml.</string>
+
+    <string name="settings_vacation_template_label">Out-of-office template (optional)</string>
+    <string name="settings_vacation_template_hint">e.g. I am away until Monday…</string>
+    <string name="settings_backup_section">Backup &amp; Restore</string>
+    <string name="settings_backup_subtitle">Encrypted backup of accounts, signatures, templates, and settings — excluding passwords and tokens.</string>
+    <string name="settings_backup_export">Export backup</string>
+    <string name="settings_backup_import">Import backup</string>
+    <string name="settings_backup_passphrase_title">Backup passphrase</string>
+    <string name="settings_backup_passphrase_hint">At least 6 characters for AES-GCM encryption</string>
+    <string name="settings_backup_export_ok">Encrypted backup saved.</string>
+    <plurals name="settings_backup_accounts_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <plurals name="settings_backup_templates_count">
+        <item quantity="one">%1$d template</item>
+        <item quantity="other">%1$d templates</item>
+    </plurals>
+    <string name="settings_backup_import_ok">Restored %1$s and %2$s. Please sign in again.</string>
+    <string name="settings_backup_failed">Backup error: %1$s</string>
 </resources>

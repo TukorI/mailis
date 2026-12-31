@@ -28,10 +28,16 @@ data class SmtpAttachment(
     val bytes: ByteArray
 )
 
+data class SentEmailPayload(
+    val messageId: String,
+    val rawRfc5322: String
+)
+
 /**
  * Pure Kotlin / Java SSLSocket SMTP client (100% FLOSS, zero proprietary SDKs).
  * Supports implicit TLS (port 465) and STARTTLS (port 587), AUTH XOAUTH2 (Microsoft/Outlook),
- * AUTH PLAIN, AUTH LOGIN, multiple recipients, MIME multipart/alternative, and MIME attachments.
+ * AUTH PLAIN, AUTH LOGIN, To/CC/BCC, threading headers (In-Reply-To/References),
+ * RFC 5322 quoted-printable line wrapping, MIME multipart/alternative, and MIME attachments.
  */
 object RealSmtpClient {
     private const val CONNECT_TIMEOUT_MS = 12_000
@@ -39,6 +45,8 @@ object RealSmtpClient {
     private const val MAX_RESPONSE_LINES = 64
     private const val MAX_LINE_CHARS = 16_384
     private val STRICT_EMAIL_REGEX = Regex("^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$")
+    private val ANGLE_ADDR_REGEX = Regex("<([^<>]+)>")
+    private val TRAILING_COMMENT_REGEX = Regex("\\s*\\([^)]*\\)\\s*$")
 
     private fun tr(de: String, en: String): String =
         if (Locale.getDefault().language.startsWith("de")) de else en
@@ -54,20 +62,28 @@ object RealSmtpClient {
         auth: ImapAuth,
         requestReadReceipt: Boolean = false,
         htmlBody: String? = null,
-        attachments: List<SmtpAttachment> = emptyList()
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+        attachments: List<SmtpAttachment> = emptyList(),
+        ccEmail: String = "",
+        bccEmail: String = "",
+        inReplyTo: String? = null,
+        references: String? = null
+    ): Result<SentEmailPayload> = withContext(Dispatchers.IO) {
         runCatching {
             val host = UrlValidator.validatePublicHost(rawHost).getOrThrow()
             require(port in 1..65535) { tr("Ungültiger SMTP-Port: $port", "Invalid SMTP port: $port") }
 
             val cleanFrom = sanitizeEmailAddress(fromEmail)
-            val recipients = parseRecipients(toEmail)
+            val toRecipients = parseRecipients(toEmail)
+            val ccRecipients = parseRecipients(ccEmail)
+            val bccRecipients = parseRecipients(bccEmail)
+            val allEnvelopeRecipients = (toRecipients + ccRecipients + bccRecipients)
+                .distinctBy { it.lowercase(Locale.ROOT) }
             val cleanName = sanitizeHeaderValue(fromName)
             val cleanSubject = sanitizeHeaderValue(subject).ifBlank {
                 tr("(Kein Betreff)", "(No subject)")
             }
             require(isValidEmailAddress(cleanFrom)) { tr("Ungültige Absender-Adresse.", "Invalid sender address.") }
-            require(recipients.isNotEmpty() && recipients.all { isValidEmailAddress(it) }) {
+            require(allEnvelopeRecipients.isNotEmpty() && allEnvelopeRecipients.all { isValidEmailAddress(it) }) {
                 tr("Ungültige Empfänger-Adresse.", "Invalid recipient address.")
             }
 
@@ -76,6 +92,26 @@ object RealSmtpClient {
                 ?: throw UnknownHostException(
                     tr("SMTP-Server-Adresse ist aus Sicherheitsgründen blockiert.", "SMTP server address is blocked for security reasons.")
                 )
+
+            val domain = cleanFrom.substringAfter("@", "mailis.local").ifBlank { "mailis.local" }
+            val messageId = "<${UUID.randomUUID()}@$domain>"
+
+            val rawRfc5322 = buildRfc5322Message(
+                fromEmail = cleanFrom,
+                fromName = cleanName,
+                toEmail = toRecipients.joinToString(", "),
+                ccEmail = ccRecipients.joinToString(", "),
+                subject = cleanSubject,
+                body = body,
+                requestReadReceipt = requestReadReceipt,
+                htmlBody = htmlBody,
+                attachments = attachments,
+                inReplyTo = inReplyTo,
+                references = references,
+                messageIdOverride = messageId,
+                applyDotStuffing = false
+            )
+            val smtpDataBody = dotStuff(rawRfc5322)
 
             var plainSocket: Socket? = null
             var tlsSocket: SSLSocket? = null
@@ -124,28 +160,18 @@ object RealSmtpClient {
                 authenticate(writer, reader, cleanFrom, auth)
 
                 expectCode(sendCommand(writer, reader, "MAIL FROM:<$cleanFrom>"), 250, tr("Absender abgelehnt", "Sender rejected"))
-                recipients.forEach { rcpt ->
+                allEnvelopeRecipients.forEach { rcpt ->
                     expectCode(sendCommand(writer, reader, "RCPT TO:<$rcpt>"), 250, 251, tr("Empfänger abgelehnt", "Recipient rejected"))
                 }
                 expectCode(sendCommand(writer, reader, "DATA"), 354, tr("DATA-Befehl abgelehnt", "DATA command rejected"))
 
-                val rfc5322 = buildRfc5322Message(
-                    fromEmail = cleanFrom,
-                    fromName = cleanName,
-                    toEmail = recipients.joinToString(", "),
-                    subject = cleanSubject,
-                    body = body,
-                    requestReadReceipt = requestReadReceipt,
-                    htmlBody = htmlBody,
-                    attachments = attachments
-                )
-                writer.write(rfc5322)
+                writer.write(smtpDataBody)
                 writer.write("\r\n.\r\n")
                 writer.flush()
 
                 expectCode(readResponse(reader), 250, tr("E-Mail wurde vom SMTP-Server abgelehnt", "Email was rejected by SMTP server"))
                 runCatching { sendCommand(writer, reader, "QUIT") }
-                Unit
+                SentEmailPayload(messageId = messageId, rawRfc5322 = rawRfc5322)
             } finally {
                 runCatching { tlsSocket?.close() }
                 runCatching { plainSocket?.close() }
@@ -231,45 +257,67 @@ object RealSmtpClient {
         body: String,
         requestReadReceipt: Boolean,
         htmlBody: String? = null,
-        attachments: List<SmtpAttachment> = emptyList()
+        attachments: List<SmtpAttachment> = emptyList(),
+        ccEmail: String = "",
+        inReplyTo: String? = null,
+        references: String? = null,
+        messageIdOverride: String? = null,
+        applyDotStuffing: Boolean = true
     ): String {
         val dateFormat = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US).apply {
             timeZone = TimeZone.getDefault()
         }
-        val domain = fromEmail.substringAfter("@", "mailis.local").ifBlank { "mailis.local" }
-        val messageId = "<${UUID.randomUUID()}@$domain>"
-        val fromHeader = if (fromName.isNotBlank() && !fromName.equals(fromEmail, ignoreCase = true)) {
-            "${encodeMimeWord(fromName)} <$fromEmail>"
+        val cleanFrom = sanitizeEmailAddress(fromEmail)
+        val domain = cleanFrom.substringAfter("@", "mailis.local").ifBlank { "mailis.local" }
+        val messageId = messageIdOverride ?: "<${UUID.randomUUID()}@$domain>"
+        val fromHeader = if (fromName.isNotBlank() && !fromName.equals(cleanFrom, ignoreCase = true)) {
+            "${encodeMimeWord(fromName)} <$cleanFrom>"
         } else {
-            "<$fromEmail>"
+            "<$cleanFrom>"
         }
-        val toHeader = parseRecipients(toEmail).joinToString(", ") { "<$it>" }
+        val toList = parseRecipients(toEmail)
+        val ccList = parseRecipients(ccEmail)
+        val toHeader = toList.joinToString(", ") { "<$it>" }
+        val ccHeader = ccList.joinToString(", ") { "<$it>" }
 
-        val normalizedPlain = dotStuff(body)
-        val normalizedHtml = htmlBody?.takeIf { it.isNotBlank() }?.let { dotStuff(it) }
+        val encodedPlain = encodeQuotedPrintable(body)
+        val encodedHtml = htmlBody?.takeIf { it.isNotBlank() }?.let { encodeQuotedPrintable(it) }
 
-        return buildString {
+        val rawMessage = buildString {
             append("From: ").append(fromHeader).append("\r\n")
-            append("To: ").append(toHeader).append("\r\n")
+            if (toHeader.isNotBlank()) {
+                append("To: ").append(toHeader).append("\r\n")
+            }
+            if (ccHeader.isNotBlank()) {
+                append("Cc: ").append(ccHeader).append("\r\n")
+            }
             append("Subject: ").append(encodeMimeWord(subject)).append("\r\n")
             append("Date: ").append(dateFormat.format(Date())).append("\r\n")
             append("Message-ID: ").append(messageId).append("\r\n")
+            val cleanInReplyTo = sanitizeMessageIdHeader(inReplyTo)
+            if (!cleanInReplyTo.isNullOrBlank()) {
+                append("In-Reply-To: ").append(cleanInReplyTo).append("\r\n")
+            }
+            val cleanRefs = sanitizeReferencesHeader(references, cleanInReplyTo)
+            if (!cleanRefs.isNullOrBlank()) {
+                append("References: ").append(cleanRefs).append("\r\n")
+            }
             if (requestReadReceipt) {
-                append("Disposition-Notification-To: <").append(fromEmail).append(">\r\n")
+                append("Disposition-Notification-To: <").append(cleanFrom).append(">\r\n")
             }
             append("MIME-Version: 1.0\r\n")
 
             if (attachments.isEmpty()) {
-                if (normalizedHtml == null) {
+                if (encodedHtml == null) {
                     append("Content-Type: text/plain; charset=UTF-8\r\n")
-                    append("Content-Transfer-Encoding: 8bit\r\n")
+                    append("Content-Transfer-Encoding: quoted-printable\r\n")
                     append("\r\n")
-                    append(normalizedPlain)
+                    append(encodedPlain)
                 } else {
                     val altBoundary = "mailis_alt_${UUID.randomUUID().toString().replace("-", "")}"
                     append("Content-Type: multipart/alternative; boundary=\"$altBoundary\"\r\n")
                     append("\r\n")
-                    appendAlternativeParts(altBoundary, normalizedPlain, normalizedHtml)
+                    appendAlternativeParts(altBoundary, encodedPlain, encodedHtml)
                     append("--$altBoundary--")
                 }
             } else {
@@ -277,16 +325,16 @@ object RealSmtpClient {
                 append("Content-Type: multipart/mixed; boundary=\"$mixBoundary\"\r\n")
                 append("\r\n")
                 append("--$mixBoundary\r\n")
-                if (normalizedHtml == null) {
+                if (encodedHtml == null) {
                     append("Content-Type: text/plain; charset=UTF-8\r\n")
-                    append("Content-Transfer-Encoding: 8bit\r\n")
+                    append("Content-Transfer-Encoding: quoted-printable\r\n")
                     append("\r\n")
-                    append(normalizedPlain).append("\r\n")
+                    append(encodedPlain).append("\r\n")
                 } else {
                     val altBoundary = "mailis_alt_${UUID.randomUUID().toString().replace("-", "")}"
                     append("Content-Type: multipart/alternative; boundary=\"$altBoundary\"\r\n")
                     append("\r\n")
-                    appendAlternativeParts(altBoundary, normalizedPlain, normalizedHtml)
+                    appendAlternativeParts(altBoundary, encodedPlain, encodedHtml)
                     append("--$altBoundary--\r\n")
                 }
                 attachments.forEach { att ->
@@ -303,6 +351,7 @@ object RealSmtpClient {
                 append("--$mixBoundary--")
             }
         }
+        return if (applyDotStuffing) dotStuff(rawMessage) else rawMessage
     }
 
     private fun StringBuilder.appendAlternativeParts(
@@ -312,14 +361,53 @@ object RealSmtpClient {
     ) {
         append("--$boundary\r\n")
         append("Content-Type: text/plain; charset=UTF-8\r\n")
-        append("Content-Transfer-Encoding: 8bit\r\n")
+        append("Content-Transfer-Encoding: quoted-printable\r\n")
         append("\r\n")
         append(plainBody).append("\r\n")
         append("--$boundary\r\n")
         append("Content-Type: text/html; charset=UTF-8\r\n")
-        append("Content-Transfer-Encoding: 8bit\r\n")
+        append("Content-Transfer-Encoding: quoted-printable\r\n")
         append("\r\n")
         append(htmlBody).append("\r\n")
+    }
+
+    /**
+     * RFC 2045 Quoted-Printable encoder with 76-char soft line wrapping.
+     * Guarantees every SMTP line stays well below the RFC 5322 998-character limit.
+     */
+    internal fun encodeQuotedPrintable(raw: String): String {
+        val normalized = raw.replace("\r\n", "\n").replace("\r", "\n")
+        val sb = StringBuilder(normalized.length + 64)
+        val lines = normalized.split("\n")
+        lines.forEachIndexed { lineIdx, line ->
+            val bytes = line.toByteArray(Charsets.UTF_8)
+            var col = 0
+            for (i in bytes.indices) {
+                val b = bytes[i].toInt() and 0xFF
+                val isLastByte = i == bytes.lastIndex
+                val mustEncode = when {
+                    b == '='.code -> true
+                    (b == ' '.code || b == '\t'.code) && isLastByte -> true
+                    b in 33..126 || b == ' '.code || b == '\t'.code -> false
+                    else -> true
+                }
+                val token = if (mustEncode) {
+                    "=%02X".format(Locale.US, b)
+                } else {
+                    b.toChar().toString()
+                }
+                if (col + token.length > 75) {
+                    sb.append("=\r\n")
+                    col = 0
+                }
+                sb.append(token)
+                col += token.length
+            }
+            if (lineIdx < lines.lastIndex) {
+                sb.append("\r\n")
+            }
+        }
+        return sb.toString()
     }
 
     private fun dotStuff(raw: String): String =
@@ -346,13 +434,36 @@ object RealSmtpClient {
     private fun sanitizeHeaderValue(value: String): String =
         value.replace("\r", "").replace("\n", "").replace("\u0000", "").trim()
 
+    private fun sanitizeMessageIdHeader(raw: String?): String? {
+        val clean = raw?.let { sanitizeHeaderValue(it) }?.takeIf { it.isNotBlank() } ?: return null
+        val wrapped = if (clean.startsWith("<") && clean.endsWith(">")) clean else "<${clean.trim('<', '>')}>"
+        return if (wrapped.contains("@") && !wrapped.contains(" ")) wrapped else null
+    }
+
+    private fun sanitizeReferencesHeader(references: String?, inReplyTo: String?): String? {
+        val ids = mutableListOf<String>()
+        if (!references.isNullOrBlank()) {
+            Regex("<[^<>\\s]+@[^<>\\s]+>").findAll(sanitizeHeaderValue(references)).forEach {
+                ids.add(it.value)
+            }
+        }
+        if (!inReplyTo.isNullOrBlank() && ids.none { it.equals(inReplyTo, ignoreCase = true) }) {
+            ids.add(inReplyTo)
+        }
+        return ids.takeLast(10).takeIf { it.isNotEmpty() }?.joinToString(" ")
+    }
+
     internal fun isValidEmailAddress(email: String): Boolean =
         email.length in 3..254 && !email.contains("..") && STRICT_EMAIL_REGEX.matches(email)
 
-    private fun sanitizeEmailAddress(value: String): String =
-        sanitizeHeaderValue(value).filter { ch ->
+    internal fun sanitizeEmailAddress(value: String): String {
+        val cleaned = sanitizeHeaderValue(value)
+        val extracted = ANGLE_ADDR_REGEX.find(cleaned)?.groupValues?.getOrNull(1)
+            ?: cleaned.replace(TRAILING_COMMENT_REGEX, "")
+        return extracted.trim().filter { ch ->
             !ch.isWhitespace() && ch.code >= 32 && ch.code != 127 && ch != '<' && ch != '>' && ch != '"'
         }
+    }
 
     private fun sanitizeFilename(name: String): String =
         sanitizeHeaderValue(name)

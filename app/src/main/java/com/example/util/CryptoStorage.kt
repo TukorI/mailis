@@ -3,8 +3,10 @@ package com.example.util
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.security.Security
 import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -16,6 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
  * and credentials. 100% open-source Android SDK APIs (F-Droid safe).
  */
 object CryptoStorage {
+    private const val TAG = "MailisCrypto"
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val KEY_ALIAS = "mailis_local_db_aes_key_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -26,6 +29,7 @@ object CryptoStorage {
     private fun tr(de: String, en: String): String =
         if (Locale.getDefault().language.startsWith("de")) de else en
 
+    @Synchronized
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
         val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
@@ -46,7 +50,14 @@ object CryptoStorage {
 
     fun isEncrypted(value: String): Boolean = value.startsWith(PREFIX)
 
-    fun encrypt(plainText: String): String {
+    fun isKeystoreAvailable(): Boolean =
+        runCatching { Security.getProvider(KEYSTORE_PROVIDER) != null }.getOrDefault(false)
+
+    /**
+     * Encrypts [plainText] via Android Keystore AES-256-GCM.
+     * Returns null if encryption fails (e.g. Keystore error or unavailable in JVM tests).
+     */
+    fun encryptOrNull(plainText: String): String? {
         if (plainText.isEmpty() || isEncrypted(plainText)) return plainText
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -56,9 +67,22 @@ object CryptoStorage {
             val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
             val dataB64 = Base64.encodeToString(cipherBytes, Base64.NO_WRAP)
             "$PREFIX$ivB64:$dataB64"
-        } catch (_: Exception) {
-            plainText
+        } catch (e: Exception) {
+            if (isKeystoreAvailable()) {
+                runCatching { Log.w(TAG, "Keystore encryption failed: ${e.javaClass.simpleName}") }
+            }
+            null
         }
+    }
+
+    /**
+     * Encrypts [plainText] when AndroidKeyStore is available.
+     * For credential storage, callers MUST check [isEncrypted] or use [encryptOrNull]
+     * to refuse persisting plaintext.
+     */
+    fun encrypt(plainText: String): String {
+        if (plainText.isEmpty() || isEncrypted(plainText)) return plainText
+        return encryptOrNull(plainText) ?: plainText
     }
 
     fun decryptOrNull(stored: String): String? {

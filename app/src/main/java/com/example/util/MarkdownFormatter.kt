@@ -2,7 +2,9 @@ package com.example.util
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -12,14 +14,20 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 
 /**
- * Lightweight Markdown formatting, preview, and XSS-safe HTML conversion for Mailis.
+ * Lightweight Markdown formatting, clickable link preview, plain-text linkification,
+ * and XSS-safe HTML conversion for Mailis.
  */
 object MarkdownFormatter {
 
     private val BOLD_REGEX = Regex("""\*\*([^*\n]+?)\*\*""")
-    private val ITALIC_REGEX = Regex("""(?<!\*)\*([^*\n]+?)\*(?!\*)""")
+    private val ITALIC_STAR_REGEX = Regex("""(?<!\*)\*([^*\n]+?)\*(?!\*)""")
+    private val ITALIC_UNDERSCORE_REGEX = Regex("""(?<![\w\\])_([^_\n]+?)_(?!\w)""")
     private val CODE_REGEX = Regex("""`([^`\n]+?)`""")
     private val LINK_REGEX = Regex("""\[([^\]\n]+)\]\(([^)\s]+)\)""")
+    private val PLAIN_LINK_OR_EMAIL_REGEX = Regex(
+        """(https?://[^\s<>()\[\]"']+)|(\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)""",
+        RegexOption.IGNORE_CASE
+    )
 
     fun hasMarkdownFormatting(text: String): Boolean {
         if (text.isBlank()) return false
@@ -28,11 +36,13 @@ object MarkdownFormatter {
             line.startsWith("### ") ||
                 line.startsWith("- ") ||
                 line.startsWith("* ") ||
+                line.startsWith(">") ||
                 line.trim().startsWith("```")
         }
         return hasBlockSyntax ||
             BOLD_REGEX.containsMatchIn(text) ||
-            ITALIC_REGEX.containsMatchIn(text) ||
+            ITALIC_STAR_REGEX.containsMatchIn(text) ||
+            ITALIC_UNDERSCORE_REGEX.containsMatchIn(text) ||
             CODE_REGEX.containsMatchIn(text) ||
             LINK_REGEX.containsMatchIn(text)
     }
@@ -46,6 +56,7 @@ object MarkdownFormatter {
         val out = StringBuilder()
         out.append("<!DOCTYPE html><html><body style=\"font-family:sans-serif;line-height:1.5;color:#1c1c1e;\">")
         var inList = false
+        var inQuote = false
         var inCodeBlock = false
 
         fun closeList() {
@@ -55,10 +66,18 @@ object MarkdownFormatter {
             }
         }
 
+        fun closeQuote() {
+            if (inQuote) {
+                out.append("</blockquote>")
+                inQuote = false
+            }
+        }
+
         lines.forEach { rawLine ->
             val trimmed = rawLine.trim()
             if (trimmed.startsWith("```")) {
                 closeList()
+                closeQuote()
                 if (!inCodeBlock) {
                     out.append("<pre style=\"background:#f2f2f7;padding:10px;border-radius:6px;overflow-x:auto;\"><code>")
                     inCodeBlock = true
@@ -75,13 +94,24 @@ object MarkdownFormatter {
             }
 
             when {
+                rawLine.startsWith(">") -> {
+                    closeList()
+                    if (!inQuote) {
+                        out.append("<blockquote style=\"margin:6px 0;padding:4px 12px;border-left:3px solid #c7c7cc;color:#636366;\">")
+                        inQuote = true
+                    }
+                    val content = rawLine.removePrefix(">").removePrefix(" ")
+                    out.append(inlineToHtml(content)).append("<br>")
+                }
                 rawLine.startsWith("### ") -> {
                     closeList()
+                    closeQuote()
                     out.append("<h3 style=\"margin:12px 0 6px 0;\">")
                         .append(inlineToHtml(rawLine.removePrefix("### ")))
                         .append("</h3>")
                 }
                 rawLine.startsWith("- ") || rawLine.startsWith("* ") -> {
+                    closeQuote()
                     if (!inList) {
                         out.append("<ul style=\"margin:6px 0;padding-left:20px;\">")
                         inList = true
@@ -90,10 +120,12 @@ object MarkdownFormatter {
                 }
                 rawLine.isBlank() -> {
                     closeList()
+                    closeQuote()
                     out.append("<br>")
                 }
                 else -> {
                     closeList()
+                    closeQuote()
                     out.append("<p style=\"margin:0 0 8px 0;\">")
                         .append(inlineToHtml(rawLine))
                         .append("</p>")
@@ -102,10 +134,16 @@ object MarkdownFormatter {
         }
 
         closeList()
+        closeQuote()
         if (inCodeBlock) out.append("</code></pre>")
         out.append("</body></html>")
         return out.toString()
     }
+
+    private fun isSafeScheme(url: String): Boolean =
+        url.startsWith("https://", ignoreCase = true) ||
+            url.startsWith("http://", ignoreCase = true) ||
+            url.startsWith("mailto:", ignoreCase = true)
 
     private fun inlineToHtml(line: String): String {
         val sb = StringBuilder()
@@ -132,6 +170,17 @@ object MarkdownFormatter {
                         i++
                     }
                 }
+                line[i] == '_' && (i == 0 || !line[i - 1].isLetterOrDigit()) -> {
+                    val end = line.indexOf('_', i + 1)
+                    val endBoundaryOk = end > i + 1 && (end + 1 == line.length || !line[end + 1].isLetterOrDigit())
+                    if (endBoundaryOk) {
+                        sb.append("<em>").append(escapeHtml(line.substring(i + 1, end))).append("</em>")
+                        i = end + 1
+                    } else {
+                        sb.append('_')
+                        i++
+                    }
+                }
                 line[i] == '`' -> {
                     val end = line.indexOf('`', i + 1)
                     if (end > i + 1) {
@@ -151,10 +200,7 @@ object MarkdownFormatter {
                     if (closeBracket != -1 && openParen != -1 && closeParen != -1) {
                         val label = line.substring(i + 1, closeBracket)
                         val url = line.substring(openParen + 1, closeParen).trim()
-                        val safeScheme = url.startsWith("https://", ignoreCase = true) ||
-                            url.startsWith("http://", ignoreCase = true) ||
-                            url.startsWith("mailto:", ignoreCase = true)
-                        if (safeScheme) {
+                        if (isSafeScheme(url)) {
                             sb.append("<a href=\"").append(escapeHtml(url)).append("\">")
                                 .append(escapeHtml(label))
                                 .append("</a>")
@@ -226,7 +272,66 @@ object MarkdownFormatter {
         )
     }
 
-    fun parseToAnnotatedString(markdown: String, linkColor: Color, codeBg: Color): AnnotatedString {
+    /**
+     * Formats received plain-text emails WITHOUT mangling raw asterisks/underscores as Markdown.
+     * Makes http/https URLs and email addresses genuinely clickable via [LinkAnnotation.Url],
+     * and subtly styles quoted lines (`> ...`).
+     */
+    fun linkifyPlainText(
+        text: String,
+        linkColor: Color,
+        quoteColor: Color = Color(0xFF8E8E93)
+    ): AnnotatedString {
+        return buildAnnotatedString {
+            val lines = text.replace("\r\n", "\n").split("\n")
+            lines.forEachIndexed { idx, line ->
+                val isQuote = line.trimStart().startsWith(">")
+                if (isQuote) {
+                    pushStyle(SpanStyle(color = quoteColor, fontStyle = FontStyle.Italic))
+                }
+                appendLinkifiedLine(line, linkColor)
+                if (isQuote) {
+                    pop()
+                }
+                if (idx < lines.lastIndex) append("\n")
+            }
+        }
+    }
+
+    private fun AnnotatedString.Builder.appendLinkifiedLine(line: String, linkColor: Color) {
+        var cursor = 0
+        for (match in PLAIN_LINK_OR_EMAIL_REGEX.findAll(line)) {
+            if (match.range.first > cursor) {
+                append(line.substring(cursor, match.range.first))
+            }
+            val rawToken = match.value
+            val cleanedToken = rawToken.trimEnd('.', ',', ';', ':', '!', '?', ')')
+            val trailing = rawToken.substring(cleanedToken.length)
+            val targetUrl = if (match.groupValues[1].isNotEmpty()) {
+                cleanedToken
+            } else {
+                "mailto:$cleanedToken"
+            }
+            val linkStyle = TextLinkStyles(
+                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+            )
+            pushLink(LinkAnnotation.Url(url = targetUrl, styles = linkStyle))
+            append(cleanedToken)
+            pop()
+            if (trailing.isNotEmpty()) append(trailing)
+            cursor = match.range.last + 1
+        }
+        if (cursor < line.length) {
+            append(line.substring(cursor))
+        }
+    }
+
+    fun parseToAnnotatedString(
+        markdown: String,
+        linkColor: Color,
+        codeBg: Color,
+        quoteColor: Color = Color(0xFF8E8E93)
+    ): AnnotatedString {
         return buildAnnotatedString {
             val lines = markdown.lines()
             var inCodeBlock = false
@@ -241,21 +346,23 @@ object MarkdownFormatter {
                     append(rawLine)
                     pop()
                 } else {
-                    val line = when {
+                    when {
+                        rawLine.startsWith(">") -> {
+                            pushStyle(SpanStyle(color = quoteColor, fontStyle = FontStyle.Italic))
+                            parseInline(rawLine, linkColor, codeBg)
+                            pop()
+                        }
                         rawLine.startsWith("### ") -> {
                             pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-                            val content = rawLine.removePrefix("### ")
-                            parseInline(content, linkColor, codeBg)
+                            parseInline(rawLine.removePrefix("### "), linkColor, codeBg)
                             pop()
-                            null
                         }
                         rawLine.startsWith("- ") || rawLine.startsWith("* ") -> {
-                            "• " + rawLine.drop(2)
+                            parseInline("• " + rawLine.drop(2), linkColor, codeBg)
                         }
-                        else -> rawLine
-                    }
-                    if (line != null) {
-                        parseInline(line, linkColor, codeBg)
+                        else -> {
+                            parseInline(rawLine, linkColor, codeBg)
+                        }
                     }
                 }
                 if (lineIdx < lines.lastIndex) append("\n")
@@ -291,6 +398,19 @@ object MarkdownFormatter {
                         i++
                     }
                 }
+                text[i] == '_' && (i == 0 || !text[i - 1].isLetterOrDigit()) -> {
+                    val end = text.indexOf('_', i + 1)
+                    val endBoundaryOk = end > i + 1 && (end + 1 == text.length || !text[end + 1].isLetterOrDigit())
+                    if (endBoundaryOk) {
+                        pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
+                        append(text.substring(i + 1, end))
+                        pop()
+                        i = end + 1
+                    } else {
+                        append('_')
+                        i++
+                    }
+                }
                 text[i] == '`' -> {
                     val end = text.indexOf('`', i + 1)
                     if (end > i + 1) {
@@ -309,9 +429,21 @@ object MarkdownFormatter {
                     val closeParen = if (openParen != -1) text.indexOf(')', openParen + 1) else -1
                     if (closeBracket != -1 && openParen != -1 && closeParen != -1) {
                         val label = text.substring(i + 1, closeBracket)
-                        pushStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
-                        append(label)
-                        pop()
+                        val url = text.substring(openParen + 1, closeParen).trim()
+                        if (isSafeScheme(url)) {
+                            pushLink(
+                                LinkAnnotation.Url(
+                                    url = url,
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+                                    )
+                                )
+                            )
+                            append(label)
+                            pop()
+                        } else {
+                            append(label)
+                        }
                         i = closeParen + 1
                     } else {
                         append('[')

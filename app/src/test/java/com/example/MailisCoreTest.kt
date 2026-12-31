@@ -278,8 +278,10 @@ class MailisCoreTest {
         assertEquals("Appearance", enCtx.getString(R.string.settings_theme_title))
         assertEquals(com.example.data.ThemeMode.SYSTEM, com.example.data.MailisSettings().themeMode)
 
-        assertEquals("Posteingang • 2 Konten", deCtx.getString(R.string.inbox_folder_accounts, deCtx.getString(R.string.folder_inbox), 2))
-        assertEquals("Inbox • 2 accounts", enCtx.getString(R.string.inbox_folder_accounts, enCtx.getString(R.string.folder_inbox), 2))
+        assertEquals("Posteingang • 1 Konto", deCtx.resources.getQuantityString(R.plurals.inbox_folder_accounts, 1, deCtx.getString(R.string.folder_inbox), 1))
+        assertEquals("Posteingang • 2 Konten", deCtx.resources.getQuantityString(R.plurals.inbox_folder_accounts, 2, deCtx.getString(R.string.folder_inbox), 2))
+        assertEquals("Inbox • 1 account", enCtx.resources.getQuantityString(R.plurals.inbox_folder_accounts, 1, enCtx.getString(R.string.folder_inbox), 1))
+        assertEquals("Inbox • 2 accounts", enCtx.resources.getQuantityString(R.plurals.inbox_folder_accounts, 2, enCtx.getString(R.string.folder_inbox), 2))
         assertEquals("Anhänge (3)", deCtx.getString(R.string.detail_attachments_count, 3))
         assertEquals("Attachments (3)", enCtx.getString(R.string.detail_attachments_count, 3))
         assertEquals("Favorit", deCtx.getString(R.string.detail_star))
@@ -301,5 +303,282 @@ class MailisCoreTest {
             assertTrue(deCtx.getString(lang.labelRes).isNotBlank())
             assertTrue(enCtx.getString(lang.labelRes).isNotBlank())
         }
+        assertEquals("Postausgang", deCtx.getString(R.string.folder_outbox))
+        assertEquals("Outbox", enCtx.getString(R.string.folder_outbox))
+        assertEquals("Allen antworten", deCtx.getString(R.string.detail_reply_all))
+        assertEquals("Reply all", enCtx.getString(R.string.detail_reply_all))
+        assertEquals("Weiterleiten", deCtx.getString(R.string.detail_forward))
+        assertEquals("Forward", enCtx.getString(R.string.detail_forward))
+        assertTrue(deCtx.getString(R.string.compose_no_preview).startsWith("*"))
+        assertTrue(enCtx.getString(R.string.compose_no_preview).startsWith("*"))
+    }
+
+    @Test
+    fun `imap modified utf7 decoder decodes international mailbox names`() {
+        assertEquals("Entwürfe", com.example.util.ImapProtocolHelpers.decodeModifiedUtf7("Entw&APw-rfe"))
+        assertEquals("Gelöschte Elemente", com.example.util.ImapProtocolHelpers.decodeModifiedUtf7("Gel&APY-schte Elemente"))
+        assertEquals("R&D", com.example.util.ImapProtocolHelpers.decodeModifiedUtf7("R&-D"))
+        assertEquals("INBOX", com.example.util.ImapProtocolHelpers.decodeModifiedUtf7("INBOX"))
+    }
+
+    @Test
+    fun `imap bodystructure parser extracts exact part ids filenames and encodings`() {
+        val sample = "* 1 FETCH (UID 42 BODYSTRUCTURE ((\"TEXT\" \"PLAIN\" (\"CHARSET\" \"UTF-8\") NIL NIL \"QUOTED-PRINTABLE\" 120 4)" +
+            "(\"APPLICATION\" \"PDF\" (\"NAME\" \"rechnung.pdf\") NIL NIL \"BASE64\" 20480 NIL (\"ATTACHMENT\" (\"FILENAME\" \"rechnung.pdf\")))" +
+            " \"MIXED\"))"
+        val parts = com.example.util.ImapProtocolHelpers.parseBodyStructureAttachments(sample)
+        assertEquals(1, parts.size)
+        assertEquals("2", parts[0].partId)
+        assertEquals("rechnung.pdf", parts[0].name)
+        assertEquals("application/pdf", parts[0].mimeType)
+        assertEquals("BASE64", parts[0].encoding)
+        assertTrue(parts[0].sizeBytes > 0L)
+    }
+
+    @Test
+    fun `smtp parses display-name and comment recipients wraps long lines and never leaks bcc`() {
+        val parsed = RealSmtpClient.parseRecipients("Max Mustermann <max@example.at>, anna@example.de (Anna)")
+        assertEquals(listOf("max@example.at", "anna@example.de"), parsed)
+
+        val veryLongLine = "Wort ".repeat(300)
+        val rfc = RealSmtpClient.buildRfc5322Message(
+            fromEmail = "me@example.at",
+            fromName = "Me",
+            toEmail = "max@example.at",
+            ccEmail = "cc@example.at",
+            subject = "Thread Test",
+            body = veryLongLine,
+            requestReadReceipt = false,
+            inReplyTo = "<orig-1@example.at>",
+            references = "<root@example.at> <orig-1@example.at>"
+        )
+        assertTrue(rfc.contains("Cc: <cc@example.at>\r\n"))
+        assertTrue(rfc.contains("In-Reply-To: <orig-1@example.at>\r\n"))
+        assertTrue(rfc.contains("References: <root@example.at> <orig-1@example.at>\r\n"))
+        assertFalse(rfc.contains("Bcc:", ignoreCase = true))
+        assertTrue(rfc.contains("Content-Transfer-Encoding: quoted-printable\r\n"))
+        val maxBodyLine = rfc.substringAfter("\r\n\r\n").split("\r\n").maxOf { it.length }
+        assertTrue("Expected RFC 2045 QP lines <= 76 chars, got $maxBodyLine", maxBodyLine <= 78)
+    }
+
+    @Test
+    fun `imap parseAddress strips comments and parseDate returns 0L on invalid input`() {
+        val (name, email) = RealImapClient.parseAddress("anna@example.at (Anna Weber)")
+        assertEquals("Anna Weber", name)
+        assertEquals("anna@example.at", email)
+        assertEquals(0L, RealImapClient.parseDate("not-a-valid-date"))
+    }
+
+    @Test
+    fun `markdown supports underscore italic blockquote and linkifyPlainText preserves underscores`() {
+        assertTrue(MarkdownFormatter.hasMarkdownFormatting("Das ist _kursiv_ und > Zitat"))
+        val html = MarkdownFormatter.toHtml("> Zitatzeile\n\nNormal _kursiv_ und var_name_ok")
+        assertTrue(html.contains("<blockquote") && html.contains("Zitatzeile") && html.contains("</blockquote>"))
+        assertTrue(html.contains("<em>kursiv</em>"))
+        assertTrue(html.contains("var_name_ok"))
+
+        val linked = MarkdownFormatter.linkifyPlainText(
+            text = "Siehe https://example.org/a_b_c und max@example.at\n> Zitat",
+            linkColor = androidx.compose.ui.graphics.Color.Blue,
+            quoteColor = androidx.compose.ui.graphics.Color.Gray
+        )
+        assertTrue(linked.text.contains("https://example.org/a_b_c"))
+        val linkAnnotations = linked.getLinkAnnotations(0, linked.length)
+        assertEquals(2, linkAnnotations.size)
+    }
+
+    @Test
+    fun `attachment filename sanitizer blocks path traversal`() {
+        val safe = com.example.util.AttachmentDownloader.sanitizeLocalFilename("../../etc/passwd")
+        assertFalse(safe.contains(".."))
+        assertFalse(safe.contains("/"))
+        assertTrue(safe.isNotBlank())
+    }
+
+    @Test
+    fun `mailto parser extracts to cc bcc subject and body`() {
+        val uri = android.net.Uri.parse("mailto:anna@example.at?cc=bob@example.at&subject=Hallo%20Mailis&body=Test%201%2B2")
+        val parsed = MainActivity.parseMailtoUri(uri)
+        assertNotNull(parsed)
+        assertEquals("anna@example.at", parsed!!.recipient)
+        assertEquals("bob@example.at", parsed.cc)
+        assertEquals("Hallo Mailis", parsed.subject)
+        assertEquals("Test 1+2", parsed.body)
+    }
+
+    @Test
+    fun `conversation grouping initials and remote image counter work accurately`() {
+        assertEquals("projekt update", com.example.ui.components.normalizeThreadSubject("Re: AW: Fwd: Projekt Update"))
+        assertEquals("MM", com.example.ui.components.extractInitials("Max Mustermann", "max@example.at"))
+
+        val m1 = MessageEntity(id = 1, accountId = 1, folder = "INBOX", senderName = "A", senderEmail = "a@ex.at", recipient = "me@ex.at", subject = "Projekt", body = "1", timestamp = 1000L, isRead = true)
+        val m2 = MessageEntity(id = 2, accountId = 1, folder = "INBOX", senderName = "B", senderEmail = "b@ex.at", recipient = "me@ex.at", subject = "Re: Projekt", body = "2", timestamp = 2000L, isRead = false)
+        val groups = com.example.ui.components.groupIntoConversations(listOf(m1, m2))
+        assertEquals(1, groups.size)
+        assertEquals(2, groups[0].count)
+        assertEquals(2L, groups[0].latest.id)
+        assertTrue(groups[0].hasUnread)
+
+        val imgHtml = "<img src=\"https://a.example/1.png\"><img src='https://b.example/px.gif'><div style=\"background:url(https://c.example/bg.jpg)\"></div>"
+        assertEquals(3, com.example.ui.screens.countRemoteImages(imgHtml))
+    }
+
+    @Test
+    fun `inline cid resolver parses bodystructure inline images and replaces src with data uri`() {
+        val sample = "* 1 FETCH (UID 7 BODYSTRUCTURE ((\"TEXT\" \"HTML\" (\"CHARSET\" \"UTF-8\") NIL NIL \"QUOTED-PRINTABLE\" 200 5)" +
+            "(\"IMAGE\" \"PNG\" (\"NAME\" \"logo.png\") \"<logo123@ex.at>\" NIL \"BASE64\" 1024 NIL (\"INLINE\" (\"FILENAME\" \"logo.png\")))" +
+            " \"RELATED\"))"
+        val parts = com.example.util.ImapProtocolHelpers.parseBodyStructureAttachments(sample)
+        assertEquals(1, parts.size)
+        assertTrue(parts[0].isInline)
+        assertEquals("logo123@ex.at", parts[0].contentId)
+        assertEquals("2", parts[0].partId)
+
+        val html = "<p>Hi</p><img src=\"cid:logo123@ex.at\">"
+        val cids = com.example.util.InlineCidResolver.extractReferencedCids(html)
+        assertEquals(setOf("logo123@ex.at"), cids)
+        val dataUri = com.example.util.InlineCidResolver.buildDataUri("image/png", byteArrayOf(1, 2, 3))
+        val replaced = com.example.util.InlineCidResolver.replaceCidsWithDataUris(html, mapOf("LOGO123@EX.AT" to dataUri))
+        assertTrue(replaced.contains("data:image/png;base64,"))
+        assertFalse(replaced.contains("cid:logo123@ex.at"))
+        assertTrue(com.example.ui.screens.shouldAllowWebViewResource(dataUri, allowRemoteImages = false))
+        assertFalse(com.example.ui.screens.shouldAllowWebViewResource("data:text/html,<script>alert(1)</script>", allowRemoteImages = false))
+    }
+
+    @Test
+    fun `modified utf7 round trip encodes and decodes custom folder names`() {
+        val names = listOf("Verträge", "Kunden & Partner", "Archiv/2026", "Rechnungen")
+        names.forEach { original ->
+            val encoded = com.example.util.ImapProtocolHelpers.encodeModifiedUtf7(original)
+            val decoded = com.example.util.ImapProtocolHelpers.decodeModifiedUtf7(encoded)
+            assertEquals(original, decoded)
+        }
+    }
+
+    @Test
+    fun `search query parser evaluates operators and free text accurately`() {
+        val msg = MessageEntity(
+            id = 10,
+            accountId = 1,
+            folder = "SENT",
+            senderName = "Alice Weber",
+            senderEmail = "alice@example.at",
+            recipient = "bob@example.de",
+            subject = "Jahresrechnung 2026",
+            body = "Im Anhang das PDF.",
+            timestamp = 1767225600000L, // 2026-01-01 UTC
+            isRead = false,
+            isStarred = true,
+            hasAttachments = true
+        )
+        val parsed = com.example.util.SearchQueryParser.parse("from:alice has:attachment is:unread is:starred folder:SENT Jahresrechnung")
+        assertTrue(parsed.requiresAllFolders)
+        assertTrue(com.example.util.SearchQueryParser.matches(msg, parsed))
+
+        val wrongSender = com.example.util.SearchQueryParser.parse("from:charlie")
+        assertFalse(com.example.util.SearchQueryParser.matches(msg, wrongSender))
+
+        val wrongFolder = com.example.util.SearchQueryParser.parse("folder:INBOX")
+        assertFalse(com.example.util.SearchQueryParser.matches(msg, wrongFolder))
+    }
+
+    @Test
+    fun `eml exporter generates rfc5322 headers multipart html and safe filename`() {
+        val msg = MessageEntity(
+            id = 5,
+            accountId = 1,
+            folder = "INBOX",
+            senderName = "Max Mustermann",
+            senderEmail = "max@example.at",
+            recipient = "me@example.at",
+            cc = "team@example.at",
+            subject = "Vertrag / 2026: Final?",
+            body = "Hallo Welt",
+            bodyHtml = "<p>Hallo <b>Welt</b></p>",
+            timestamp = 1767225600000L,
+            messageIdHeader = "<msg-5@example.at>",
+            inReplyTo = "<msg-4@example.at>"
+        )
+        val eml = com.example.util.EmlExporter.buildEml(msg)
+        assertTrue(eml.contains("From: \"Max Mustermann\" <max@example.at>\r\n"))
+        assertTrue(eml.contains("To: me@example.at\r\n"))
+        assertTrue(eml.contains("Cc: team@example.at\r\n"))
+        assertTrue(eml.contains("Message-ID: <msg-5@example.at>\r\n"))
+        assertTrue(eml.contains("In-Reply-To: <msg-4@example.at>\r\n"))
+        assertTrue(eml.contains("multipart/alternative"))
+        assertTrue(eml.contains("text/html"))
+
+        val fname = com.example.util.EmlExporter.suggestFilename(msg.subject)
+        assertTrue(fname.endsWith(".eml"))
+        assertFalse(fname.contains("/"))
+    }
+
+    @Test
+    fun `settings backup encrypts decrypts rejects wrong passphrase and excludes secrets`() {
+        val accounts = listOf(
+            AccountEntity(
+                id = 1,
+                providerName = "IMAP",
+                email = "me@example.at",
+                imapHost = "imap.example.at",
+                smtpHost = "smtp.example.at",
+                displayName = "Me",
+                signature = "LG Me",
+                vacationTemplate = "Bin im Urlaub",
+                isAuthenticated = true
+            )
+        )
+        val templates = listOf(com.example.data.TemplateEntity(id = 1, title = "Danke", content = "Vielen Dank!"))
+        val settings = com.example.data.MailisSettings(
+            themeMode = com.example.data.ThemeMode.DARK,
+            undoSendDelaySeconds = 10,
+            appLockEnabled = true
+        )
+
+        val serialized = com.example.util.SettingsBackupManager.serializePayload(accounts, templates, settings)
+        assertFalse(serialized.contains("\"password\":", ignoreCase = true))
+        assertFalse(serialized.contains("\"refreshToken\":", ignoreCase = true))
+        assertFalse(serialized.contains("\"accessToken\":", ignoreCase = true))
+        assertFalse(serialized.contains("\"clientSecret\":", ignoreCase = true))
+
+        val encrypted = com.example.util.SettingsBackupManager.exportEncrypted(accounts, templates, settings, "sicheres-pw").getOrThrow()
+        assertFalse(encrypted.contains("me@example.at"))
+
+        val restored = com.example.util.SettingsBackupManager.importEncrypted(encrypted, "sicheres-pw").getOrThrow()
+        assertEquals(1, restored.accounts.size)
+        assertEquals("me@example.at", restored.accounts[0].email)
+        assertEquals("Bin im Urlaub", restored.accounts[0].vacationTemplate)
+        assertFalse(restored.accounts[0].isAuthenticated)
+        assertEquals(1, restored.templates.size)
+        assertEquals(com.example.data.ThemeMode.DARK, restored.settings.themeMode)
+        assertTrue(restored.settings.appLockEnabled)
+
+        val wrong = com.example.util.SettingsBackupManager.importEncrypted(encrypted, "falsches-pw")
+        assertTrue(wrong.isFailure)
+    }
+
+    @Test
+    fun `outbox scheduler presets signature idempotency lock grace and folder sanitizer work`() {
+        val now = 1_767_260_000_000L
+        assertTrue(com.example.util.OutboxScheduler.isDueToSend(0L, now))
+        assertTrue(com.example.util.OutboxScheduler.isDueToSend(now - 1000L, now))
+        assertFalse(com.example.util.OutboxScheduler.isDueToSend(now + 60_000L, now))
+
+        val presets = com.example.util.OutboxScheduler.computePresetTimes(now)
+        assertTrue(presets.size >= 3)
+        assertTrue(presets.all { it.triggerAtMs > now })
+
+        val sig = "Beste Grüße,\nMax"
+        val once = com.example.util.OutboxScheduler.appendSignatureIfMissing("Hallo", sig)
+        val twice = com.example.util.OutboxScheduler.appendSignatureIfMissing(once, sig)
+        assertEquals(once, twice)
+
+        assertFalse(com.example.util.OutboxScheduler.shouldRelockAfterBackground(true, now - 10_000L, now))
+        assertTrue(com.example.util.OutboxScheduler.shouldRelockAfterBackground(true, now - 35_000L, now))
+        assertFalse(com.example.util.OutboxScheduler.shouldRelockAfterBackground(false, now - 120_000L, now))
+
+        assertNull(com.example.util.OutboxScheduler.sanitizeFolderName("INBOX"))
+        assertNull(com.example.util.OutboxScheduler.sanitizeFolderName("   "))
+        assertEquals("Rechnungen 2026", com.example.util.OutboxScheduler.sanitizeFolderName("Rechnungen 2026"))
     }
 }

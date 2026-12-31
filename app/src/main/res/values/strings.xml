@@ -13,17 +13,15 @@
     <string name="common_selected">Ausgewählt</string>
     <string name="common_active">Aktiv</string>
     <string name="common_disabled">Deaktiviert</string>
-    <string name="common_activate">Aktivieren</string>
-    <string name="common_deactivate">Deaktivieren</string>
+    <string name="common_undo">Rückgängig</string>
     <string name="common_no_subject">(Kein Betreff)</string>
     <string name="common_me">Ich</string>
-    <string name="common_unknown">Unbekannt</string>
-    <string name="common_no_readable_body">(Kein lesbarer Nachrichtentext)</string>
 
     <!-- Ordner & Postfach -->
     <string name="folder_inbox">Posteingang</string>
     <string name="folder_sent">Gesendet</string>
     <string name="folder_drafts">Entwürfe</string>
+    <string name="folder_outbox">Postausgang</string>
     <string name="folder_archive">Archiv</string>
     <string name="folder_trash">Papierkorb</string>
     <string name="sidebar_title">Postfächer</string>
@@ -32,8 +30,14 @@
 
     <!-- Posteingang -->
     <string name="inbox_all_mailboxes">Alle Postfächer</string>
-    <string name="inbox_accounts_active">%1$d Konten aktiv</string>
-    <string name="inbox_folder_accounts">%1$s • %2$d Konten</string>
+    <plurals name="inbox_accounts_active">
+        <item quantity="one">%1$d Konto aktiv</item>
+        <item quantity="other">%1$d Konten aktiv</item>
+    </plurals>
+    <plurals name="inbox_folder_accounts">
+        <item quantity="one">%1$s • %2$d Konto</item>
+        <item quantity="other">%1$s • %2$d Konten</item>
+    </plurals>
     <string name="inbox_folder_not_signed_in">%1$s • Nicht angemeldet</string>
     <string name="inbox_email_not_signed_in">%1$s • Nicht angemeldet</string>
     <string name="inbox_open_drawer">Postfächer öffnen</string>
@@ -45,9 +49,33 @@
     <string name="inbox_clear_search">Suche löschen</string>
     <string name="inbox_search_empty_title">Keine E-Mails für „%1$s“ gefunden</string>
     <string name="inbox_search_empty_subtitle">Versuche einen anderen Begriff oder lösche die Suche.</string>
+    <string name="inbox_filter_unread">Ungelesen</string>
+    <string name="inbox_filter_starred">Favoriten</string>
+    <string name="inbox_filter_attachments">Mit Anhang</string>
+    <string name="inbox_filter_all_folders">Alle Ordner</string>
+    <string name="inbox_filter_empty_title">Keine passenden E-Mails</string>
+    <string name="inbox_filter_empty_subtitle">Ändere oder entferne die aktiven Filter.</string>
+    <string name="inbox_date_today">Heute</string>
+    <string name="inbox_date_yesterday">Gestern</string>
+    <string name="inbox_date_this_week">Diese Woche</string>
+    <string name="inbox_date_older">Älter</string>
+    <plurals name="inbox_selected_count">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <string name="inbox_select_all">Alle auswählen</string>
+    <string name="inbox_undo_archived">Archiviert</string>
+    <string name="inbox_undo_deleted">Gelöscht</string>
+    <string name="inbox_undo_moved_trash">In den Papierkorb verschoben</string>
+    <string name="inbox_undo_sending">E-Mail wird gesendet…</string>
+    <string name="inbox_outbox_banner">Wartende E-Mails im Postausgang</string>
+    <string name="inbox_outbox_send_now">Jetzt senden</string>
     <string name="inbox_microsoft_sign_in_short">Microsoft-Konto</string>
     <string name="inbox_oauth_completing">Microsoft-Anmeldung wird abgeschlossen…</string>
-    <string name="inbox_new_messages">%1$d neue E-Mail(s) abgerufen.</string>
+    <plurals name="inbox_new_messages">
+        <item quantity="one">%1$d neue E-Mail abgerufen.</item>
+        <item quantity="other">%1$d neue E-Mails abgerufen.</item>
+    </plurals>
     <string name="inbox_empty_folder">Keine Nachrichten in %1$s</string>
     <string name="inbox_pull_to_refresh">Nach unten ziehen zum Aktualisieren</string>
     <string name="inbox_pull_or_sign_in">Nach unten ziehen oder auf Anmelden tippen</string>
@@ -61,6 +89,7 @@
     <string name="inbox_login_dialog_title">Bei %1$s anmelden</string>
     <string name="inbox_password_label">Passwort / App-Passwort</string>
     <string name="inbox_to_recipient">An: %1$s</string>
+    <string name="inbox_cc_recipient">CC: %1$s</string>
     <string name="inbox_no_recipient">(Kein Empfänger)</string>
     <string name="inbox_attachment_desc">Anhang</string>
     <string name="inbox_star_desc">Markieren</string>
@@ -83,6 +112,7 @@
     <string name="setup_email_label">E-Mail-Adresse</string>
     <string name="setup_app_password_label">App-Passwort</string>
     <string name="setup_password_label">Passwort / App-Passwort</string>
+    <string name="setup_password_toggle">Passwort ein- oder ausblenden</string>
     <string name="setup_app_password_hint">App-Passwort erforderlich — wird geschützt im Android Keystore gespeichert.</string>
     <string name="setup_password_hint">Geschützt im Android Keystore gespeichert.</string>
     <string name="setup_imap_host_label">IMAP-Server</string>
@@ -94,6 +124,7 @@
     <string name="setup_signature_label">E-Mail-Signatur</string>
     <string name="setup_checking_session">Anmeldung wird geprüft…</string>
     <string name="setup_waiting_browser">Warte auf Browser…</string>
+    <string name="setup_cancel_oauth">Anmeldung abbrechen</string>
     <string name="setup_checking_login">Prüfe Anmeldung…</string>
     <string name="setup_connect_account">Anmelden &amp; Konto verbinden</string>
     <string name="setup_error_invalid_email">Bitte eine gültige E-Mail-Adresse eingeben.</string>
@@ -112,6 +143,9 @@
     <string name="compose_send">Senden</string>
     <string name="compose_from">Von</string>
     <string name="compose_to">An (Empfänger)</string>
+    <string name="compose_cc">CC</string>
+    <string name="compose_bcc">BCC</string>
+    <string name="compose_cc_bcc_toggle">CC / BCC</string>
     <string name="compose_subject">Betreff</string>
     <string name="compose_template">Vorlage</string>
     <string name="compose_files">Dateien</string>
@@ -122,19 +156,19 @@
     <string name="compose_link">Verknüpfung einfügen</string>
     <string name="compose_code">Code</string>
     <string name="compose_preview">Vorschau</string>
-    <string name="compose_no_preview">_Keine Vorschau verfügbar_</string>
+    <string name="compose_no_preview">*Keine Vorschau verfügbar*</string>
     <string name="compose_body_hint">Nachricht schreiben (Markdown möglich)…</string>
     <string name="compose_request_read_receipt">Lesebestätigung anfordern</string>
     <string name="compose_signature_this_email">Signatur für diese E-Mail</string>
-    <string name="compose_signature_active">Signatur aktiv</string>
-    <string name="compose_signature_inactive">Signatur deaktiviert</string>
     <string name="compose_link_placeholder">Linktext</string>
     <string name="compose_insert_template">Vorlage einfügen</string>
     <string name="compose_no_templates">Keine Vorlagen vorhanden.</string>
     <string name="compose_error_invalid_recipient">Bitte gültige Empfänger-Adresse(n) eingeben.</string>
+    <string name="compose_error_invalid_cc_bcc">Bitte gültige CC-/BCC-Adresse(n) eingeben.</string>
     <string name="compose_error_empty_draft">Bitte Empfänger, Betreff, Text oder einen Anhang hinzufügen.</string>
     <string name="compose_error_draft_save">Entwurf konnte nicht gespeichert werden.</string>
     <string name="compose_error_send_failed">E-Mail konnte nicht über SMTP gesendet werden.</string>
+    <string name="compose_queued_outbox">Offline: E-Mail wurde im Postausgang eingereiht und wird gesendet, sobald wieder Verbindung besteht.</string>
     <string name="compose_discard_dialog_title">Entwurf speichern?</string>
     <string name="compose_discard_dialog_text">Möchtest du diese Nachricht als Entwurf speichern oder verwerfen?</string>
     <string name="compose_discard_dialog_discard">Verwerfen</string>
@@ -155,18 +189,36 @@
     <string name="detail_receipt_failed">Senden fehlgeschlagen.</string>
     <string name="detail_attachments_count">Anhänge (%1$d)</string>
     <string name="detail_open_attachment">Anhang öffnen</string>
+    <string name="detail_save_attachment">Anhang speichern</string>
+    <string name="detail_attachment_saved">Anhang gespeichert.</string>
+    <string name="detail_attachment_downloading">Wird geladen…</string>
+    <string name="detail_attachment_tap_download">Antippen zum Herunterladen</string>
+    <string name="detail_attachment_download_failed">Anhang konnte nicht heruntergeladen werden.</string>
     <string name="detail_attachment_unsafe">Anhang kann aus Sicherheitsgründen nicht direkt geöffnet werden.</string>
     <string name="detail_attachment_no_app">Keine App zum Öffnen oder fehlende Dateiberechtigung.</string>
-    <string name="detail_attachment_server_only">Anhang auf dem Server (Download noch nicht unterstützt)</string>
-    <string name="detail_images_blocked">Externe Bilder aus Datenschutzgründen blockiert</string>
-    <string name="detail_load_images">Bilder laden</string>
+    <string name="detail_attachment_server_only">Anhang auf dem Server (keine Teil-ID verfügbar)</string>
+    <plurals name="detail_images_blocked_count">
+        <item quantity="one">%1$d externes Bild / Tracker blockiert</item>
+        <item quantity="other">%1$d externe Bilder / Tracker blockiert</item>
+    </plurals>
+    <string name="detail_load_images">Einmal laden</string>
+    <string name="detail_trust_sender">Immer vertrauen</string>
+    <string name="detail_dark_html_on">Dunkelmodus</string>
+    <string name="detail_dark_html_off">Originalfarben</string>
     <string name="detail_view_html">HTML-Ansicht</string>
     <string name="detail_view_plain">Nur-Text-Ansicht</string>
     <string name="detail_translator_title">Übersetzer (LibreTranslate)</string>
     <string name="detail_translate_button">In gewählte Sprache übersetzen</string>
     <string name="detail_translate_failed">Übersetzung fehlgeschlagen</string>
     <string name="detail_reply">Antworten</string>
+    <string name="detail_reply_all">Allen antworten</string>
+    <string name="detail_forward">Weiterleiten</string>
     <string name="detail_write_again">Erneut schreiben</string>
+    <string name="detail_quote_original_header">--- Ursprüngliche Nachricht ---</string>
+    <string name="detail_quote_forwarded_header">--- Weitergeleitete Nachricht ---</string>
+    <string name="detail_quote_from">Von: %1$s</string>
+    <string name="detail_quote_date">Datum: %1$s</string>
+    <string name="detail_quote_subject">Betreff: %1$s</string>
 
     <!-- Einstellungen -->
     <string name="settings_title">Einstellungen</string>
@@ -181,6 +233,28 @@
     <string name="settings_theme_system">Systemstandard</string>
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_privacy_section">Datenschutz &amp; Sicherheit</string>
+    <string name="settings_app_lock_title">App-Sperre (Biometrie / PIN)</string>
+    <string name="settings_app_lock_subtitle">Beim Öffnen von Mailis per Fingerabdruck oder Geräte-PIN entsperren</string>
+    <string name="settings_screenshot_title">Screenshot-Schutz</string>
+    <string name="settings_screenshot_subtitle">Verhindert Screenshots und App-Vorschau im Task-Switcher</string>
+    <plurals name="settings_trusted_senders_count">
+        <item quantity="one">%1$d vertrauenswürdiger Bild-Absender</item>
+        <item quantity="other">%1$d vertrauenswürdige Bild-Absender</item>
+    </plurals>
+    <string name="settings_trusted_senders_reset">Zurücksetzen</string>
+    <string name="settings_comfort_section">Komfort &amp; Synchronisation</string>
+    <string name="settings_bg_sync_title">Hintergrund-Abruf (ohne Google Push)</string>
+    <string name="settings_bg_sync_off">Aus</string>
+    <string name="settings_bg_sync_15m">15 Min.</string>
+    <string name="settings_bg_sync_30m">30 Min.</string>
+    <string name="settings_bg_sync_60m">60 Min.</string>
+    <string name="settings_undo_send_title">Senden-Rückgängig-Puffer (5 Sek.)</string>
+    <string name="settings_undo_send_subtitle">Erlaubt kurzes Abbrechen nach dem Tippen auf Senden</string>
+    <string name="settings_conversation_title">Konversations-Ansicht</string>
+    <string name="settings_conversation_subtitle">E-Mails mit gleichem Thema in der Liste gruppieren</string>
+    <string name="settings_dark_html_title">Dunkler HTML-Lesemodus</string>
+    <string name="settings_dark_html_subtitle">Passt helle Newsletter im Dark Mode augenschonend an</string>
     <string name="settings_swipe_title">Wischgesten</string>
     <string name="settings_swipe_left">Nach links wischen</string>
     <string name="settings_swipe_right">Nach rechts wischen</string>
@@ -202,6 +276,16 @@
     <string name="settings_remove_account_dialog_title">Konto entfernen?</string>
     <string name="settings_remove_account_dialog_body">Das Konto %1$s sowie lokal zwischengespeicherte Nachrichten und Zugangsdaten werden von diesem Gerät entfernt. E-Mails auf dem Server bleiben unberührt.</string>
 
+    <!-- App-Sperre & Benachrichtigungen -->
+    <string name="lock_title">Mailis ist gesperrt</string>
+    <string name="lock_subtitle">Entsperre Mailis per Biometrie oder Geräte-PIN, um deine E-Mails zu lesen.</string>
+    <string name="lock_unlock_button">Jetzt entsperren</string>
+    <string name="lock_prompt_title">Mailis entsperren</string>
+    <string name="lock_prompt_subtitle">Zugriff auf deine Postfächer bestätigen</string>
+    <string name="notification_channel_name">Neue E-Mails</string>
+    <string name="notification_channel_desc">Benachrichtigungen für neu abgerufene E-Mails im Hintergrund</string>
+    <string name="notification_action_mark_read">Als gelesen</string>
+
     <!-- Vorlagen -->
     <string name="templates_title">E-Mail-Vorlagen</string>
     <string name="templates_new">Neue Vorlage</string>
@@ -209,7 +293,6 @@
     <string name="templates_empty">Noch keine Vorlagen gespeichert.</string>
     <string name="templates_field_title">Titel</string>
     <string name="templates_field_content">Text (Markdown unterstützt)</string>
-    <string name="templates_error_empty">Bitte Titel und Text eingeben.</string>
     <string name="default_signature">--\nGesendet mit Mailis</string>
     <string name="default_template_1_title">Kurze Bestätigung</string>
     <string name="default_template_1_body">Hallo,\n\nvielen Dank für Ihre Nachricht. Ich habe alles erhalten und melde mich **schnellstmöglich** bei Ihnen.</string>
@@ -252,4 +335,68 @@
     <string name="error_receipt_send_failed">Lesebestätigung konnte nicht per SMTP gesendet werden.</string>
     <string name="receipt_subject_prefix">Lesebestätigung: %1$s</string>
     <string name="receipt_body">Die Nachricht „%1$s“ wurde von %2$s geöffnet.</string>
+
+    <!-- Verbesserungen: Später senden, Postausgang, Ordner, Suche, Thread, Export, Backup -->
+    <string name="compose_send_later">Später senden</string>
+    <string name="compose_send_later_title">Versand planen</string>
+    <string name="compose_send_later_plus_1h">In 1 Stunde</string>
+    <string name="compose_send_later_today_18">Heute, 18:00 Uhr</string>
+    <string name="compose_send_later_tomorrow_8">Morgen, 08:00 Uhr</string>
+    <string name="compose_send_later_next_monday_9">Nächsten Montag, 09:00 Uhr</string>
+    <string name="compose_send_later_custom">Datum &amp; Uhrzeit wählen…</string>
+    <string name="compose_send_later_scheduled">E-Mail geplant für %1$s</string>
+    <string name="compose_vacation_template_title">Abwesenheits-Vorlage</string>
+    <string name="compose_send_later_invalid_time">Bitte einen Zeitpunkt in der Zukunft wählen.</string>
+
+    <string name="outbox_scheduled_badge">Geplant: %1$s</string>
+    <string name="outbox_queued_badge">Wartend</string>
+    <string name="outbox_action_send_now">Senden</string>
+    <string name="outbox_action_edit">Bearbeiten</string>
+    <string name="outbox_action_cancel">Abbrechen</string>
+    <string name="outbox_sent_single">Nachricht wurde gesendet.</string>
+    <string name="outbox_send_failed">Senden fehlgeschlagen.</string>
+
+    <string name="sidebar_custom_folders">Eigene Ordner</string>
+    <string name="sidebar_add_folder">Ordner erstellen</string>
+    <string name="sidebar_refresh_folders">Ordner aktualisieren</string>
+    <string name="folder_create_title">Neuer IMAP-Ordner</string>
+    <string name="folder_create_label">Ordnername</string>
+    <string name="folder_create_success">Ordner „%1$s“ erstellt.</string>
+    <string name="folder_create_failed">Ordner konnte nicht erstellt werden.</string>
+    <string name="folder_move_to">Verschieben nach</string>
+    <string name="folder_moved">Nach „%1$s“ verschoben.</string>
+
+    <string name="inbox_search_op_from">von:</string>
+    <string name="inbox_search_op_attachment">has:attachment</string>
+    <string name="inbox_search_op_unread">is:unread</string>
+    <string name="inbox_search_op_starred">is:starred</string>
+    <string name="inbox_search_op_sent">folder:SENT</string>
+
+    <plurals name="detail_thread_messages">
+        <item quantity="one">Unterhaltung (%1$d Nachricht)</item>
+        <item quantity="other">Unterhaltung (%1$d Nachrichten)</item>
+    </plurals>
+    <string name="detail_export_eml">Als .eml exportieren</string>
+    <string name="detail_eml_saved">Nachricht als .eml gespeichert.</string>
+    <string name="detail_eml_failed">Export als .eml fehlgeschlagen.</string>
+
+    <string name="settings_vacation_template_label">Abwesenheits-Vorlage (optional)</string>
+    <string name="settings_vacation_template_hint">z. B. Ich bin bis Montag nicht erreichbar…</string>
+    <string name="settings_backup_section">Sicherung &amp; Wiederherstellung</string>
+    <string name="settings_backup_subtitle">Verschlüsselte Sicherung von Konten, Signaturen, Vorlagen und Einstellungen — ohne Passwörter oder Tokens.</string>
+    <string name="settings_backup_export">Sicherung exportieren</string>
+    <string name="settings_backup_import">Sicherung importieren</string>
+    <string name="settings_backup_passphrase_title">Sicherungspasswort</string>
+    <string name="settings_backup_passphrase_hint">Mind. 6 Zeichen für AES-GCM-Verschlüsselung</string>
+    <string name="settings_backup_export_ok">Verschlüsselte Sicherung gespeichert.</string>
+    <plurals name="settings_backup_accounts_count">
+        <item quantity="one">%1$d Konto</item>
+        <item quantity="other">%1$d Konten</item>
+    </plurals>
+    <plurals name="settings_backup_templates_count">
+        <item quantity="one">%1$d Vorlage</item>
+        <item quantity="other">%1$d Vorlagen</item>
+    </plurals>
+    <string name="settings_backup_import_ok">%1$s und %2$s wiederhergestellt. Bitte Passwörter/OAuth erneut anmelden.</string>
+    <string name="settings_backup_failed">Sicherungsfehler: %1$s</string>
 </resources>

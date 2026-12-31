@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import androidx.core.content.edit
 
 /**
  * Stores IMAP/SMTP credentials locally encrypted with Android Keystore AES-256-GCM.
@@ -16,7 +17,7 @@ class CredentialStore(context: Context) {
         if (accountId <= 0L || password.isEmpty()) return false
         val encrypted = CryptoStorage.encrypt(password)
         if (!CryptoStorage.isEncrypted(encrypted)) return false
-        prefs.edit().putString(keyFor(accountId), encrypted).apply()
+        prefs.edit { putString(keyFor(accountId), encrypted) }
         return true
     }
 
@@ -28,10 +29,10 @@ class CredentialStore(context: Context) {
     }
 
     fun deletePassword(accountId: Long) {
-        prefs.edit()
-            .remove(keyFor(accountId))
-            .remove(oauthKeyFor(accountId))
-            .apply()
+        prefs.edit {
+            remove(keyFor(accountId))
+            remove(oauthKeyFor(accountId))
+        }
     }
 
     fun saveOAuthTokens(accountId: Long, tokens: OAuthTokens): Boolean {
@@ -43,7 +44,7 @@ class CredentialStore(context: Context) {
             .toString()
         val encrypted = CryptoStorage.encrypt(json)
         if (!CryptoStorage.isEncrypted(encrypted)) return false
-        prefs.edit().putString(oauthKeyFor(accountId), encrypted).apply()
+        prefs.edit { putString(oauthKeyFor(accountId), encrypted) }
         return true
     }
 

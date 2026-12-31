@@ -12,7 +12,11 @@ data class AttachmentItem(
     val name: String,
     val uriString: String,
     val sizeBytes: Long = 0L,
-    val mimeType: String = "application/octet-stream"
+    val mimeType: String = "application/octet-stream",
+    val partId: String = "",
+    val encoding: String = "",
+    val contentId: String = "",
+    val isInline: Boolean = false
 ) {
     fun formattedSize(context: Context): String =
         formattedSize(context.getString(R.string.attachment_unknown_size))
@@ -36,6 +40,10 @@ data class AttachmentItem(
                         put("uri", item.uriString)
                         put("size", item.sizeBytes)
                         put("mime", item.mimeType)
+                        if (item.partId.isNotBlank()) put("partId", item.partId)
+                        if (item.encoding.isNotBlank()) put("encoding", item.encoding)
+                        if (item.contentId.isNotBlank()) put("cid", item.contentId)
+                        if (item.isInline) put("inline", true)
                     }
                 )
             }
@@ -54,7 +62,11 @@ data class AttachmentItem(
                                 name = obj.optString("name", defaultName),
                                 uriString = obj.optString("uri", ""),
                                 sizeBytes = obj.optLong("size", 0L),
-                                mimeType = obj.optString("mime", "application/octet-stream")
+                                mimeType = obj.optString("mime", "application/octet-stream"),
+                                partId = obj.optString("partId", ""),
+                                encoding = obj.optString("encoding", ""),
+                                contentId = obj.optString("cid", ""),
+                                isInline = obj.optBoolean("inline", false)
                             )
                         )
                     }
