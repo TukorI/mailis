@@ -2,6 +2,9 @@ name: Build & Release Mailis APK (IzzyOnDroid)
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - 'v*'
   workflow_dispatch:
